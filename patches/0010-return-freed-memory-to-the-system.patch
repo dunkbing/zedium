@@ -1,0 +1,73 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "binh.buidang" <dangbinh4869@gmail.com>
+Date: Wed, 30 Dec 2026 13:50:14 +0000
+Subject: [PATCH] return freed memory to the system
+
+---
+ crates/zed/Cargo.toml  |  1 +
+ crates/zed/src/main.rs | 33 +++++++++++++++++++++++++++++++++
+ 2 files changed, 34 insertions(+)
+
+diff --git a/crates/zed/Cargo.toml b/crates/zed/Cargo.toml
+index edbe413ff70b02c95442e267d2ac00f9cf459a3c..25e1810c7f10a10d942e43c077be9821ad55c7b6 100644
+--- a/crates/zed/Cargo.toml
++++ b/crates/zed/Cargo.toml
+@@ -177,6 +177,7 @@ windows = { workspace = true, features = ["Win32_System_Console", "Win32_System_
+ windows_resources.workspace = true
+ 
+ [target.'cfg(target_os = "linux")'.dependencies]
++libc.workspace = true
+ 
+ [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+ gpui = { workspace = true, features = ["wayland", "x11"] }
+diff --git a/crates/zed/src/main.rs b/crates/zed/src/main.rs
+index 089f1dc1b9a9122a2994d536413c84500ffe6d86..04925eebcab43333b81af1c47a046dde92dd1596 100644
+--- a/crates/zed/src/main.rs
++++ b/crates/zed/src/main.rs
+@@ -677,6 +677,8 @@ fn main() {
+         cx.set_menus(menus);
+ 
+         initialize_workspace(app_state.clone(), cx);
++        #[cfg(all(target_os = "linux", target_env = "gnu"))]
++        return_freed_memory(cx);
+ 
+         cx.activate(true);
+ 
+@@ -2014,6 +2016,37 @@ fn load_user_themes_in_background(fs: Arc<dyn fs::Fs>, cx: &mut App) {
+     .detach_and_log_err(cx);
+ }
+ 
++/// glibc keeps freed memory for itself, so closing files would not make the app any smaller.
++/// Hands it back to the system shortly after buffers were opened or closed.
++#[cfg(all(target_os = "linux", target_env = "gnu"))]
++fn return_freed_memory(cx: &mut App) {
++    use std::sync::atomic::{AtomicBool, Ordering};
++
++    static SCHEDULED: AtomicBool = AtomicBool::new(false);
++
++    fn schedule(cx: &App) {
++        if SCHEDULED.swap(true, Ordering::AcqRel) {
++            return;
++        }
++        let executor = cx.background_executor().clone();
++        cx.background_spawn(async move {
++            executor.timer(Duration::from_secs(5)).await;
++            SCHEDULED.store(false, Ordering::Release);
++            let start = std::time::Instant::now();
++            // SAFETY: malloc_trim is thread-safe and only releases memory that is not in use.
++            unsafe { libc::malloc_trim(0) };
++            log::debug!("returned freed memory in {:?}", start.elapsed());
++        })
++        .detach();
++    }
++
++    cx.observe_new::<language::Buffer>(|_, _, cx| {
++        schedule(cx);
++        cx.on_release(|_, cx| schedule(cx)).detach();
++    })
++    .detach();
++}
++
+ /// Spawns a background task to watch the themes directory for changes.
+ fn watch_themes(fs: Arc<dyn fs::Fs>, cx: &mut App) {
+     use std::time::Duration;

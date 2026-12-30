@@ -17,7 +17,7 @@ Subject: [PATCH] drop ai and collab from the workspace
  10 files changed, 23 insertions(+), 287 deletions(-)
 
 diff --git a/crates/cli/src/main.rs b/crates/cli/src/main.rs
-index b9c6430872fbb80a25a9c2e0c3e1958e0f2f40c7..236c5e818bb99b854a14b41c5ac4dcd038dfb79b 100644
+index 876dc768003d943d2222eb2f03fd01a3e6948797..0a9d222f187164b4e24959b10996e075e15b6e9f 100644
 --- a/crates/cli/src/main.rs
 +++ b/crates/cli/src/main.rs
 @@ -432,9 +432,6 @@ fn parse_path_in_wsl(source: &str, wsl: &str) -> Result<String> {

@@ -13,7 +13,7 @@ Subject: [PATCH] drop removed features from the app
  6 files changed, 54 insertions(+), 1253 deletions(-)
 
 diff --git a/crates/zed/Cargo.toml b/crates/zed/Cargo.toml
-index 5ca85397a458068e4f2e3063d2b60c6812ba37f5..65da47d471c264e40018bc1ba6451e6efaf2f39e 100644
+index 65c2b77376ef5d19269f9138df4eaabf00b75220..edbe413ff70b02c95442e267d2ac00f9cf459a3c 100644
 --- a/crates/zed/Cargo.toml
 +++ b/crates/zed/Cargo.toml
 @@ -25,33 +25,11 @@ test-support = [
