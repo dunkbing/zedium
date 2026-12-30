@@ -14,6 +14,6 @@ trap 'rm -r "$tmp"' EXIT
 git -C zed format-patch -q --zero-commit --no-signature --no-numbered --full-index \
   --binary -o "$tmp" refs/zedium/base..HEAD
 rm -f "$root"/patches/*.patch
-find "$tmp" -name '*.patch' -exec mv -t "$root/patches" {} +
+find "$tmp" -name '*.patch' -exec mv {} "$root/patches/" \;
 git -C zed update-ref refs/zedium/prepared HEAD
 ls "$root/patches"

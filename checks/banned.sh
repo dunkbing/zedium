@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 bad=0
 crates=$(cd zed && cargo tree --offline -p zed -e normal --prefix none --format '{p}' | cut -d' ' -f1 | sort -u)
-banned=$(grep -oP '^crates/\K[^/]+$' remove.txt; printf '%s\n' livekit libwebrtc minidumper aws-sdk-bedrockruntime async-openai)
+banned=$(sed -nE 's#^crates/([^/]+)$#\1#p' remove.txt; printf '%s\n' livekit libwebrtc minidumper aws-sdk-bedrockruntime async-openai)
 for crate in $banned; do
   if grep -qx "$crate" <<<"$crates"; then echo "banned crate: $crate"; bad=1; fi
 done
