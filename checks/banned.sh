@@ -2,6 +2,7 @@
 # fail if a removed crate, or an endpoint only it used, is in the build.
 #   checks/banned.sh [path to zed binary]
 set -euo pipefail
+[ $# -eq 0 ] || set -- "$(realpath "$1")"
 cd "$(dirname "$0")/.."
 bad=0
 crates=$(cd zed && cargo tree --offline -p zed -e normal --prefix none --format '{p}' | cut -d' ' -f1 | sort -u)
