@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "binh.buidang" <dangbinh4869@gmail.com>
+Date: Wed, 30 Dec 2026 21:03:28 +0700
+Subject: [PATCH] bundle zedium for macos
+
+---
+ script/bundle-mac | 12 ++----------
+ 1 file changed, 2 insertions(+), 10 deletions(-)
+
+diff --git a/script/bundle-mac b/script/bundle-mac
+index 34a28a5bc7e8553830396651c682b5a931859476..4f39b4b622be54a19ef5323fb54f5b23b9a1a981 100755
+--- a/script/bundle-mac
++++ b/script/bundle-mac
+@@ -11,9 +11,8 @@ open_result=false
+ local_install=false
+ can_code_sign=false
+ 
+-# This must match the team in the provisioning profile.
+-IDENTITY="Zed Industries, Inc."
+-APPLE_NOTARIZATION_TEAM="MQ55VZLNZQ"
++# matches "Developer ID Application: ... (team id)"
++IDENTITY="2SY55TFJ22"
+ 
+ # Function for displaying help info
+ help_info() {
+@@ -233,9 +232,6 @@ function sign_app_binaries() {
+     echo "Downloading git binary"
+     download_git "${target_triple}" "${app_path}/Contents/MacOS/git"
+ 
+-    # Note: The app identifier for our development builds is the same as the app identifier for nightly.
+-    cp crates/zed/contents/$channel/embedded.provisionprofile "${app_path}/Contents/"
+-
+     if [[ $can_code_sign = true ]]; then
+         echo "Code signing binaries"
+         # sequence of codesign commands modeled after this example: https://developer.apple.com/forums/thread/701514
+@@ -302,10 +298,6 @@ function sign_app_binaries() {
+         echo "Removing symlink to /Applications from ${dmg_source_directory}"
+         rm ${dmg_source_directory}/Applications
+ 
+-        echo "Adding license agreement to DMG"
+-        npm install --global dmg-license minimist
+-        dmg-license script/terms/terms.json "${dmg_file_path}"
+-
+         if [[ $can_code_sign = true ]]; then
+             echo "Notarizing DMG with Apple"
+             /usr/bin/codesign --deep --force --timestamp --options runtime --sign "$IDENTITY" "$(pwd)/${dmg_file_path}" -v

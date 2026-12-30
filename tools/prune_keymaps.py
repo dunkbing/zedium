@@ -9,7 +9,7 @@ import sys
 
 NAMESPACES = """
 acp agent agents_sidebar assistant channel_modal collab collab_panel edit_prediction feedback
-journal notebook onboarding repl skill_creator
+journal notebook onboarding repl skill_creator zeta
 """.split()
 ACTION = rf'"(?:(?:{"|".join(NAMESPACES)})::\w+|dev::(?:EditPredictionContext\w+|ToggleFpsOverlay|ResetFrameOverlayStats))"'
 BINDING = re.compile(rf'^\s*"(?:[^"\\]|\\.)+":\s*(?:{ACTION}|\[\s*{ACTION}[^\n]*\]),?[^\n]*\n', re.M)

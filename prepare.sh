@@ -65,6 +65,7 @@ for channel in "" -dev -nightly -preview; do
   cp icon/1024.png "zed/crates/zed/resources/app-icon$channel@2x.png"
   cp icon/zedium.ico "zed/crates/zed/resources/windows/app-icon$channel.ico"
 done
+cp icon/Document.icns zed/crates/zed/resources/Document.icns
 cp icon/logo.svg zed/assets/images/zed_logo.svg
 
 # 2. swap crates for stubs with the same name and the same api

@@ -58,6 +58,9 @@ EDITS = {
         (r"bin/zed\b", "bin/zedium"), (r"apps/zed\.png", "apps/zedium.png"),
         (r'(APP_CLI|APP_ICON)="zed"', r'\1="zedium"'), (r'APP_NAME="Zed\b', 'APP_NAME="Zedium'),
         (r"zed-linux-\$\{arch\}", "zedium-linux-${arch}")],
+    "script/bundle-mac": [
+        (r"--bin zed\b", "--bin zedium"), (r"(\$\{target_dir\}|Contents/MacOS)/zed\b", r"\1/zedium"),
+        (r"Zed-\$\{arch_suffix\}", "zedium-macos-${arch_suffix}"), (r"-volname Zed\b", "-volname Zedium")],
     "script/uninstall.sh": [
         IDS, WORD, (r"\.local/zed\b", ".local/zedium"), (r"\.local/bin/zed\b", ".local/bin/zedium"),
         (r"\.local/share/zed/zed-", ".local/share/zedium/zed-"), (r"\.local/share/zed\b", ".local/share/zedium"),
