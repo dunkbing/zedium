@@ -13,8 +13,12 @@ done
 echo "$(wc -l <<<"$crates") crates in the build"
 if [ $# -gt 0 ]; then
   for text in telemetry.zed.dev /telemetry/events sentry.io api.anthropic.com api.openai.com \
-    generativelanguage.googleapis.com api.githubcopilot.com livekit; do
+    generativelanguage.googleapis.com api.githubcopilot.com; do
     if grep -qaF "$text" "$1"; then echo "banned text in $1: $text"; bad=1; fi
   done
+  # the ssh protocol still has a field called livekit_room
+  if LC_ALL=C grep -aoE 'livekit(_room)?' "$1" | grep -vx livekit_room >/dev/null; then
+    echo "banned text in $1: livekit"; bad=1
+  fi
 fi
 exit $bad
