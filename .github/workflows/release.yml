@@ -53,7 +53,10 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
+  # off while github has no free mac runners: add zedium-macos-aarch64.dmg to the
+  # draft by hand before publishing it. to turn it on, drop the if and add macos to needs
   macos:
+    if: false
     runs-on: macos-26
     timeout-minutes: 360
     steps:
@@ -139,7 +142,7 @@ jobs:
 
   draft:
     if: github.ref_type == 'tag'
-    needs: [linux, macos, windows]
+    needs: [linux, windows]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
