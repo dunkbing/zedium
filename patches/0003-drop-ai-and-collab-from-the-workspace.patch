@@ -1,0 +1,712 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "binh.buidang" <dangbinh4869@gmail.com>
+Date: Wed, 30 Dec 2026 10:46:46 +0000
+Subject: [PATCH] drop ai and collab from the workspace
+
+---
+ crates/cli/src/main.rs                      |   3 -
+ crates/file_finder/src/file_finder.rs       | 123 ++------------------
+ crates/file_finder/src/file_finder_tests.rs |   2 -
+ crates/language_tools/src/lsp_log_view.rs   |  11 --
+ crates/notifications/Cargo.toml             |   8 --
+ crates/notifications/src/notifications.rs   |   3 -
+ crates/terminal_view/src/terminal_view.rs   |  56 +--------
+ crates/workspace/src/multi_workspace.rs     |  15 ++-
+ crates/workspace/src/welcome.rs             |  79 +------------
+ crates/workspace/src/workspace.rs           |  10 +-
+ 10 files changed, 23 insertions(+), 287 deletions(-)
+
+diff --git a/crates/cli/src/main.rs b/crates/cli/src/main.rs
+index ad7a1fac780becfa02b494efc9a08ac400150590..832fa758c4e9c72119efd02956105855b4d33f77 100644
+--- a/crates/cli/src/main.rs
++++ b/crates/cli/src/main.rs
+@@ -432,9 +432,6 @@ fn parse_path_in_wsl(source: &str, wsl: &str) -> Result<String> {
+ }
+ 
+ fn main() {
+-    #[cfg(target_os = "windows")]
+-    sandbox::run_windows_sandbox_launcher_if_invoked();
+-
+     if let Err(error) = run() {
+         eprintln!("error: {error:#}");
+         std::process::exit(1);
+diff --git a/crates/file_finder/src/file_finder.rs b/crates/file_finder/src/file_finder.rs
+index 4d6d09062eff742921aa5f2100d1965b19624b7c..f7797d41109fde79c036b74296b551dc703ef6bc 100644
+--- a/crates/file_finder/src/file_finder.rs
++++ b/crates/file_finder/src/file_finder.rs
+@@ -7,12 +7,9 @@ use futures::future::join_all;
+ pub use open_path_prompt::OpenPathDelegate;
+ 
+ use anyhow::Context as _;
+-use channel::ChannelStore;
+-use client::ChannelId;
+ use collections::{HashMap, HashSet};
+ use editor::Editor;
+ use file_icons::FileIcons;
+-use fuzzy::{StringMatch, StringMatchCandidate};
+ use fuzzy_nucleo::{PathMatch, PathMatchCandidate};
+ use gpui::{
+     Action, AnyElement, App, Context, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable,
+@@ -47,7 +44,7 @@ use util::{
+     rel_path::RelPath,
+ };
+ use workspace::{
+-    MAX_RECENT_SELECTIONS, ModalView, OpenChannelNotesById, SplitDirection, Workspace,
++    MAX_RECENT_SELECTIONS, ModalView, SplitDirection, Workspace,
+     item::PreviewTabsSettings, notifications::NotifyResultExt, pane,
+ };
+ use zed_actions::search::ToggleIncludeIgnored;
+@@ -326,9 +323,6 @@ impl FileFinder {
+             if let Some(workspace) = delegate.workspace.upgrade()
+                 && let Some(m) = delegate.matches.get(delegate.selected_index())
+             {
+-                if matches!(m, Match::Channel { .. }) {
+-                    return;
+-                }
+                 let resolve_path = m.resolve_project_path(&delegate.project, cx);
+                 let workspace = workspace.downgrade();
+                 cx.spawn_in(window, async move |_, cx| {
+@@ -402,7 +396,6 @@ pub struct FileFinderDelegate {
+     file_finder: WeakEntity<FileFinder>,
+     workspace: WeakEntity<Workspace>,
+     project: Entity<Project>,
+-    channel_store: Option<Entity<ChannelStore>>,
+     search_count: usize,
+     latest_search_id: usize,
+     latest_search_did_cancel: bool,
+@@ -471,11 +464,6 @@ enum Match {
+     },
+     Search(ProjectPanelOrdMatch),
+     Absolute(PathBuf),
+-    Channel {
+-        channel_id: ChannelId,
+-        channel_name: SharedString,
+-        string_match: StringMatch,
+-    },
+     CreateNew(ProjectPath),
+ }
+ 
+@@ -484,7 +472,7 @@ impl Match {
+         match self {
+             Match::History { path, .. } => Some(&path.project.path),
+             Match::Search(panel_match) => Some(&panel_match.0.path),
+-            Match::Absolute(_) | Match::Channel { .. } | Match::CreateNew(_) => None,
++            Match::Absolute(_) | Match::CreateNew(_) => None,
+         }
+     }
+ 
+@@ -495,7 +483,7 @@ impl Match {
+             Match::Search(ProjectPanelOrdMatch(path_match)) => project
+                 .read(cx)
+                 .absolute_path(&project_path_for_search_match(project, path_match, cx), cx),
+-            Match::Channel { .. } | Match::CreateNew(_) => None,
++            Match::CreateNew(_) => None,
+         }
+     }
+ 
+@@ -503,7 +491,7 @@ impl Match {
+         match self {
+             Match::History { panel_match, .. } => panel_match.as_ref(),
+             Match::Search(panel_match) => Some(panel_match),
+-            Match::Absolute(_) | Match::Channel { .. } | Match::CreateNew(_) => None,
++            Match::Absolute(_) | Match::CreateNew(_) => None,
+         }
+     }
+ 
+@@ -533,7 +521,6 @@ impl Match {
+             Match::Absolute(path) => {
+                 return Workspace::project_path_for_path(project.clone(), path, false, cx);
+             }
+-            Match::Channel { .. } => return Task::ready(Err(anyhow::anyhow!("not a file"))),
+         };
+         Task::ready(
+             project
+@@ -553,7 +540,7 @@ impl SelectedMatch {
+     fn new(m: Match) -> Option<Self> {
+         match m {
+             Match::History { .. } | Match::Search(_) | Match::Absolute(_) => Some(Self(m)),
+-            Match::Channel { .. } | Match::CreateNew(_) => None,
++            Match::CreateNew(_) => None,
+         }
+     }
+ }
+@@ -744,7 +731,6 @@ impl Matches {
+ 
+         let a_score = Self::match_score(a);
+         let b_score = Self::match_score(b);
+-        // When at least one side is a channel, compare by raw score.
+         a_score
+             .partial_cmp(&b_score)
+             .unwrap_or(cmp::Ordering::Equal)
+@@ -755,7 +741,6 @@ impl Matches {
+             Match::History { panel_match, .. } => panel_match.as_ref().map_or(0.0, |pm| pm.0.score),
+             Match::Search(pm) => pm.0.score,
+             Match::Absolute(_) => 1.0,
+-            Match::Channel { string_match, .. } => string_match.score,
+             Match::CreateNew(_) => 0.0,
+         }
+     }
+@@ -1072,16 +1057,10 @@ impl FileFinderDelegate {
+         cx: &mut Context<FileFinder>,
+     ) -> Self {
+         Self::subscribe_to_updates(&project, window, cx);
+-        let channel_store = if FileFinderSettings::get_global(cx).include_channels {
+-            ChannelStore::try_global(cx)
+-        } else {
+-            None
+-        };
+         Self {
+             file_finder,
+             workspace,
+             project,
+-            channel_store,
+             search_count: 0,
+             latest_search_id: 0,
+             latest_search_did_cancel: false,
+@@ -1151,7 +1130,7 @@ impl FileFinderDelegate {
+                             let project_path = project.project_path_for_absolute_path(path, cx)?;
+                             Some(FoundPath::new(project_path, path.clone()))
+                         }
+-                        Match::Channel { .. } | Match::CreateNew(_) => None,
++                        Match::CreateNew(_) => None,
+                     }),
+             )
+             .filter(|path| {
+@@ -1212,7 +1191,7 @@ impl FileFinderDelegate {
+                 .read(cx)
+                 .project_path_for_absolute_path(path, cx)
+                 .is_none_or(|path| retain_path(&path)),
+-            Match::Channel { .. } | Match::CreateNew(_) => true,
++            Match::CreateNew(_) => true,
+         };
+         self.selected_matches.retain(|entry| retain_match(&entry.0));
+ 
+@@ -1427,67 +1406,6 @@ impl FileFinderDelegate {
+                 path_style,
+             );
+ 
+-            // Add channel matches
+-            if let Some(channel_store) = &self.channel_store {
+-                let channel_store = channel_store.read(cx);
+-                let channels: Vec<_> = channel_store.channels().cloned().collect();
+-                if !channels.is_empty() {
+-                    let candidates = channels
+-                        .iter()
+-                        .enumerate()
+-                        .map(|(id, channel)| StringMatchCandidate::new(id, &channel.name));
+-                    let channel_query = query.path_query();
+-                    let query_lower = channel_query.to_lowercase();
+-                    let mut channel_matches = Vec::new();
+-                    for candidate in candidates {
+-                        let channel_name = candidate.string;
+-                        let name_lower = channel_name.to_lowercase();
+-
+-                        let mut positions = Vec::new();
+-                        let mut query_idx = 0;
+-                        for (name_idx, name_char) in name_lower.char_indices() {
+-                            if query_idx < query_lower.len() {
+-                                let query_char =
+-                                    query_lower[query_idx..].chars().next().unwrap_or_default();
+-                                if name_char == query_char {
+-                                    positions.push(name_idx);
+-                                    query_idx += query_char.len_utf8();
+-                                }
+-                            }
+-                        }
+-
+-                        if query_idx == query_lower.len() {
+-                            let channel = &channels[candidate.id];
+-                            let score = if name_lower == query_lower {
+-                                1.0
+-                            } else if name_lower.starts_with(&query_lower) {
+-                                0.8
+-                            } else {
+-                                0.5 * (query_lower.len() as f64 / name_lower.len() as f64)
+-                            };
+-                            channel_matches.push(Match::Channel {
+-                                channel_id: channel.id,
+-                                channel_name: channel.name.clone(),
+-                                string_match: StringMatch {
+-                                    candidate_id: candidate.id,
+-                                    score,
+-                                    positions,
+-                                    string: channel_name,
+-                                },
+-                            });
+-                        }
+-                    }
+-                    for channel_match in channel_matches {
+-                        match self
+-                            .matches
+-                            .position(&channel_match, self.currently_opened_path.as_ref())
+-                        {
+-                            Ok(_duplicate) => {}
+-                            Err(ix) => self.matches.matches.insert(ix, channel_match),
+-                        }
+-                    }
+-                }
+-            }
+ 
+             let query_path = query.path_query();
+             if let Ok(mut query_path) = RelPath::new(Path::new(query_path), path_style) {
+@@ -1633,16 +1551,6 @@ impl FileFinderDelegate {
+                     }),
+                     Vec::new(),
+                 ),
+-                Match::Channel {
+-                    channel_name,
+-                    string_match,
+-                    ..
+-                } => (
+-                    channel_name.to_string(),
+-                    string_match.positions.clone(),
+-                    "Channel Notes".to_string(),
+-                    vec![],
+-                ),
+                 Match::CreateNew(project_path) => (
+                     format!("Create File: {}", project_path.path.display(path_style)),
+                     vec![],
+@@ -1886,7 +1794,7 @@ impl FileFinderDelegate {
+                     project_path_for_search_match(&self.project, &path_match.0, cx)
+                         == opened.project
+                 }
+-                Some(Match::Absolute(..) | Match::Channel { .. } | Match::CreateNew(..)) | None => {
++                Some(Match::Absolute(..) | Match::CreateNew(..)) | None => {
+                     false
+                 }
+             }
+@@ -1940,15 +1848,6 @@ impl FileFinderDelegate {
+             return;
+         };
+ 
+-        // Channel matches always dismiss the finder.
+-        if let Match::Channel { channel_id, .. } = &m {
+-            let channel_id = channel_id.0;
+-            let finder = self.file_finder.clone();
+-            window.dispatch_action(OpenChannelNotesById { channel_id }.boxed_clone(), cx);
+-            finder.update(cx, |_, cx| cx.emit(DismissEvent)).log_err();
+-            return;
+-        }
+-
+         // Focus the new item only when dismissing — this avoids stealing focus from the modal.
+         // Always activate (make the tab current) so every opened file is visually reflected.
+         let focus_item = dismiss_after_open;
+@@ -2005,7 +1904,6 @@ impl FileFinderDelegate {
+                             .await
+                     })
+                 }
+-                Match::Channel { .. } => unreachable!("handled above"),
+             }
+         });
+ 
+@@ -2479,7 +2377,6 @@ impl FileFinderDelegate {
+ 
+         let start_icon = match path_match {
+             Match::CreateNew(_) => Some(Icon::new(IconName::Plus).size(IconSize::Small)),
+-            Match::Channel { .. } => Some(Icon::new(IconName::Hash).color(Color::Muted)),
+             _ => maybe!({
+                 if !settings.file_icons {
+                     return None;
+@@ -2492,7 +2389,7 @@ impl FileFinderDelegate {
+         };
+ 
+         let checkbox = checkbox.map(|checkbox| {
+-            if matches!(path_match, Match::CreateNew(_) | Match::Channel { .. }) {
++            if matches!(path_match, Match::CreateNew(_)) {
+                 div()
+                     .flex_none()
+                     .size(Checkbox::container_size())
+@@ -2520,7 +2417,7 @@ impl FileFinderDelegate {
+                     .size(IconSize::Small)
+                     .into_any_element(),
+             ),
+-            Match::Search(_) | Match::Absolute(_) | Match::Channel { .. } => Some(
++            Match::Search(_) | Match::Absolute(_) => Some(
+                 div()
+                     .flex_none()
+                     .size(IconSize::Small.rems())
+diff --git a/crates/file_finder/src/file_finder_tests.rs b/crates/file_finder/src/file_finder_tests.rs
+index 5d9332ac0a0af4b68901bd01e3ffd2dfe385dcb8..d944bb6796cf0e38488f9ce53c301444daec42fc 100644
+--- a/crates/file_finder/src/file_finder_tests.rs
++++ b/crates/file_finder/src/file_finder_tests.rs
+@@ -5858,7 +5858,6 @@ fn collect_search_matches(picker: &Picker<FileFinderDelegate>) -> SearchEntries
+             }
+             Match::Absolute(path) => search_entries.absolute.push(path.clone()),
+             Match::CreateNew(_) => {}
+-            Match::Channel { .. } => {}
+         }
+     }
+     search_entries
+@@ -6116,7 +6115,6 @@ fn assert_match_at_position(
+         Match::Search(path_match) => path_match.0.path.file_name(),
+         Match::Absolute(path) => path.file_name().and_then(|name| name.to_str()),
+         Match::CreateNew(project_path) => project_path.path.file_name(),
+-        Match::Channel { channel_name, .. } => Some(channel_name.as_str()),
+     }
+     .unwrap();
+     assert_eq!(match_file_name, expected_file_name);
+diff --git a/crates/language_tools/src/lsp_log_view.rs b/crates/language_tools/src/lsp_log_view.rs
+index 881a16e22e6c7626f30568ada6597dfbc1f92134..c2032be78b1854a94577c9ed0c4382e66320f314 100644
+--- a/crates/language_tools/src/lsp_log_view.rs
++++ b/crates/language_tools/src/lsp_log_view.rs
+@@ -1,5 +1,4 @@
+ use collections::{HashMap, HashSet, VecDeque};
+-use edit_prediction::EditPredictionStore;
+ use editor::{Editor, EditorEvent, MultiBufferOffset, actions::MoveToEnd, scroll::Autoscroll};
+ use gpui::{
+     Anchor, App, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, ParentElement,
+@@ -390,17 +389,7 @@ impl LspLogView {
+         );
+         (editor, vec![editor_subscription, search_subscription])
+     }
+-    pub(crate) fn sync_copilot_for_project(&self, cx: &mut App) {
+-        let server = EditPredictionStore::try_global(cx)
+-            .and_then(|store| store.read(cx).copilot_for_project(&self.project))
+-            .and_then(|copilot| copilot.read(cx).language_server().cloned());
+-        self.log_store.update(cx, |log_store, cx| {
+-            log_store.sync_copilot_for_project(&self.project.downgrade(), server, cx);
+-        });
+-    }
+-
+     pub(crate) fn menu_items(&self, cx: &mut App) -> Option<Vec<LogMenuItem>> {
+-        self.sync_copilot_for_project(cx);
+         let log_store = self.log_store.read(cx);
+ 
+         let unknown_server = LanguageServerName::new_static("unknown server");
+diff --git a/crates/notifications/Cargo.toml b/crates/notifications/Cargo.toml
+index b3f581bad503b64b662763910093033e224bb488..adff1d649493ce6eac425591d6c8b1c9651d3cef 100644
+--- a/crates/notifications/Cargo.toml
++++ b/crates/notifications/Cargo.toml
+@@ -15,20 +15,12 @@ doctest = false
+ [features]
+ test-support = [
+     "gpui/test-support",
+-    "rpc/test-support",
+ ]
+ 
+ [dependencies]
+-anyhow.workspace = true
+-client.workspace = true
+-futures-lite.workspace = true
+ component.workspace = true
+ gpui.workspace = true
+-rpc.workspace = true
+-sum_tree.workspace = true
+-time.workspace = true
+ ui.workspace = true
+-util.workspace = true
+ workspace.workspace = true
+ zed_actions.workspace = true
+ 
+diff --git a/crates/notifications/src/notifications.rs b/crates/notifications/src/notifications.rs
+index ee952555eb902e9c875f521317f2bb142b9c9d36..3634788cad7c8d62b73d15cc7735a40ef80c5e28 100644
+--- a/crates/notifications/src/notifications.rs
++++ b/crates/notifications/src/notifications.rs
+@@ -1,4 +1 @@
+-mod notification_store;
+-
+-pub use notification_store::*;
+ pub mod status_toast;
+diff --git a/crates/terminal_view/src/terminal_view.rs b/crates/terminal_view/src/terminal_view.rs
+index 8131c326e7c2e529c533727c6dc0820e3af861c8..6587e16ba7249116864333b1055e9d520d2ae319 100644
+--- a/crates/terminal_view/src/terminal_view.rs
++++ b/crates/terminal_view/src/terminal_view.rs
+@@ -4,7 +4,6 @@ pub mod terminal_panel;
+ mod terminal_path_like_target;
+ pub mod terminal_scrollbar;
+ 
+-use agent_settings::AgentSettings;
+ use editor::{
+     Editor, EditorSettings, actions::SelectAll, blink_manager::BlinkManager,
+     ui_scrollbar_settings_from_raw,
+@@ -59,7 +58,6 @@ use workspace::{
+         Direction, SearchEvent, SearchOptions, SearchToken, SearchableItem, SearchableItemHandle,
+     },
+ };
+-use zed_actions::agent::AddSelectionToThread;
+ 
+ struct ImeState {
+     marked_text: String,
+@@ -555,7 +553,7 @@ impl TerminalView {
+         window: &mut Window,
+         cx: &mut Context<Self>,
+     ) {
+-        let context_menu = ContextMenu::build(window, cx, |menu, _, cx| {
++        let context_menu = ContextMenu::build(window, cx, |menu, _, _cx| {
+             menu.context(self.focus_handle.clone())
+                 .when(self.shows_workspace_actions(), |menu| {
+                     menu.action("New Terminal", Box::new(NewTerminal::default()))
+@@ -582,16 +580,6 @@ impl TerminalView {
+                     !self.read_only && !matches!(self.mode, TerminalMode::Embedded { .. }),
+                     |menu| menu.action("Clear", Box::new(Clear)),
+                 )
+-                .when(
+-                    has_selection
+-                        && self.shows_workspace_actions()
+-                        && !matches!(self.mode, TerminalMode::Embedded { .. })
+-                        && AgentSettings::try_get(cx).is_some_and(|settings| settings.enabled(cx)),
+-                    |menu| {
+-                        menu.separator()
+-                            .action("Add to Agent Thread", Box::new(AddSelectionToThread))
+-                    },
+-                )
+                 .when(self.shows_workspace_actions(), |menu| {
+                     menu.separator().action(
+                         "Close Terminal Tab",
+@@ -2407,48 +2395,6 @@ mod tests {
+         });
+     }
+ 
+-    #[gpui::test]
+-    async fn add_to_agent_thread_menu_requires_selection_and_enabled_agent(
+-        cx: &mut TestAppContext,
+-    ) {
+-        use settings::SaturatingBool;
+-
+-        let (project, _, window_handle) = init_test_with_window(cx).await;
+-        cx.update(|cx| {
+-            project::DisableAiSettings::register(cx);
+-            AgentSettings::register(cx);
+-        });
+-        let (_, _, terminal_view) =
+-            add_display_only_terminal(&project, window_handle, true, true, cx);
+-        let mut cx = VisualTestContext::from_window(window_handle.into(), cx);
+-        let mut open_menu = |has_selection, agent_enabled, disable_ai| {
+-            cx.update(|window, cx| {
+-                SettingsStore::update_global(cx, |store, cx| {
+-                    store.update_user_settings(cx, |settings| {
+-                        settings.agent.get_or_insert_default().enabled = Some(agent_enabled);
+-                        settings.project.disable_ai = Some(SaturatingBool(disable_ai));
+-                    });
+-                });
+-                terminal_view.update(cx, |view, cx| {
+-                    view.deploy_context_menu(
+-                        gpui::point(px(10.), px(10.)),
+-                        has_selection,
+-                        window,
+-                        cx,
+-                    );
+-                });
+-            });
+-            cx.run_until_parked();
+-            assert!(cx.debug_bounds("MENU_ITEM-Copy").is_some());
+-            cx.debug_bounds("MENU_ITEM-Add to Agent Thread").is_some()
+-        };
+-
+-        assert!(open_menu(true, true, false));
+-        assert!(!open_menu(false, true, false));
+-        assert!(!open_menu(true, false, false));
+-        assert!(!open_menu(true, true, true));
+-    }
+-
+     #[gpui::test]
+     async fn test_mouse_wheel_zoom(cx: &mut TestAppContext) {
+         let (project, _workspace, window_handle) = init_test_with_window(cx).await;
+diff --git a/crates/workspace/src/multi_workspace.rs b/crates/workspace/src/multi_workspace.rs
+index 61dc49e2d22b6f78518993262ae39b4718425970..6f926be148f70c03c8b61476806192291fde0728 100644
+--- a/crates/workspace/src/multi_workspace.rs
++++ b/crates/workspace/src/multi_workspace.rs
+@@ -7,9 +7,8 @@ use gpui::{
+     Window, WindowId, actions, deferred, px,
+ };
+ pub use project::ProjectGroupKey;
+-use project::{DisableAiSettings, Project, WorktreePaths};
++use project::{Project, WorktreePaths};
+ use remote::RemoteConnectionOptions;
+-use settings::Settings;
+ pub use settings::SidebarSide;
+ use std::cell::Cell;
+ use std::path::PathBuf;
+@@ -19,7 +18,6 @@ use util::ResultExt;
+ use util::path_list::PathList;
+ use zed_actions::agents_sidebar::{ImportThreads, ToggleThreadSwitcher};
+ 
+-use agent_settings::AgentSettings;
+ use settings::SidebarDockPosition;
+ use ui::{ContextMenu, right_click_menu};
+ 
+@@ -70,7 +68,8 @@ pub fn sidebar_side_context_menu(
+     id: impl Into<ElementId>,
+     cx: &App,
+ ) -> ui::RightClickMenu<ContextMenu> {
+-    let current_position = AgentSettings::get_global(cx).threads_sidebar.position;
++    let _ = cx;
++    let current_position = SidebarDockPosition::Left;
+     right_click_menu(id).menu(move |window, cx| {
+         let fs = <dyn fs::Fs>::global(cx);
+         ContextMenu::build(window, cx, move |mut menu, _, _cx| {
+@@ -387,9 +386,7 @@ impl MultiWorkspace {
+             }
+         });
+         let settings_subscription = cx.observe_global_in::<settings::SettingsStore>(window, {
+-            let mut previous_multi_workspace_enabled = !DisableAiSettings::get_global(cx)
+-                .disable_ai
+-                && AgentSettings::get_global(cx).enabled;
++            let mut previous_multi_workspace_enabled = false;
+             move |this, window, cx| {
+                 let multi_workspace_enabled = this.multi_workspace_enabled(cx);
+                 if previous_multi_workspace_enabled && !multi_workspace_enabled {
+@@ -480,7 +477,9 @@ impl MultiWorkspace {
+     }
+ 
+     pub fn multi_workspace_enabled(&self, cx: &App) -> bool {
+-        !DisableAiSettings::get_global(cx).disable_ai && AgentSettings::get_global(cx).enabled
++        // Several workspaces per window need the threads sidebar, which is gone.
++        let _ = cx;
++        false
+     }
+ 
+     pub fn toggle_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+diff --git a/crates/workspace/src/welcome.rs b/crates/workspace/src/welcome.rs
+index ea31eb484c133f18f926e95f01523cbb98b3d395..6d9ad22aa7414551a5924ad917f09993e87f47db 100644
+--- a/crates/workspace/src/welcome.rs
++++ b/crates/workspace/src/welcome.rs
+@@ -1,16 +1,15 @@
+ use crate::{
+     NewFile, Open, OpenMode, PathList, RecentWorkspace, SerializedWorkspaceLocation,
+-    ToggleWorkspaceSidebar, Workspace, WorkspaceSettings,
++    Workspace, WorkspaceSettings,
+     item::{Item, ItemEvent},
+     persistence::WorkspaceDb,
+ };
+-use agent_settings::AgentSettings;
+ use git::Clone as GitClone;
+ use gpui::{
+     Action, App, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
+     ParentElement, Render, Styled, Task, TaskExt, Window, actions,
+ };
+-use gpui::{WeakEntity, linear_color_stop, linear_gradient};
++use gpui::WeakEntity;
+ use menu::{SelectNext, SelectPrevious};
+ 
+ use schemars::JsonSchema;
+@@ -19,7 +18,7 @@ use settings::{DefaultOpenBehavior, Settings};
+ use ui::{ButtonLike, Divider, DividerColor, KeyBinding, Vector, VectorName, prelude::*};
+ use util::ResultExt;
+ use zed_actions::{
+-    Extensions, OpenKeymap, OpenOnboarding, OpenSettings, assistant::ToggleFocus, command_palette,
++    Extensions, OpenKeymap, OpenSettings, command_palette,
+ };
+ 
+ #[derive(PartialEq, Clone, Debug, Deserialize, Serialize, JsonSchema, Action)]
+@@ -329,55 +328,6 @@ impl WelcomePage {
+         }
+     }
+ 
+-    fn render_agent_card(&self, tab_index: usize, cx: &mut Context<Self>) -> impl IntoElement {
+-        let focus = self.focus_handle.clone();
+-        let color = cx.theme().colors();
+-
+-        let description = "Run multiple threads at once, mix and match any ACP-compatible agent, and keep work conflict-free with worktrees.";
+-
+-        v_flex()
+-            .w_full()
+-            .p_2()
+-            .rounded_md()
+-            .border_1()
+-            .border_color(color.border_variant)
+-            .bg(linear_gradient(
+-                360.,
+-                linear_color_stop(color.panel_background, 1.0),
+-                linear_color_stop(color.editor_background, 0.45),
+-            ))
+-            .child(
+-                h_flex()
+-                    .gap_1p5()
+-                    .child(
+-                        Icon::new(IconName::ZedAssistant)
+-                            .color(Color::Muted)
+-                            .size(IconSize::Small),
+-                    )
+-                    .child(Label::new("Collaborate with Agents")),
+-            )
+-            .child(
+-                Label::new(description)
+-                    .size(LabelSize::Small)
+-                    .color(Color::Muted)
+-                    .mb_2(),
+-            )
+-            .child(
+-                Button::new("open-agent", "Open Agent Panel")
+-                    .full_width()
+-                    .tab_index(tab_index as isize)
+-                    .style(ButtonStyle::Outlined)
+-                    .key_binding(
+-                        KeyBinding::for_action_in(&ToggleFocus, &self.focus_handle, cx)
+-                            .size(rems_from_px(12_f32)),
+-                    )
+-                    .on_click(move |_, window, cx| {
+-                        focus.dispatch_action(&ToggleWorkspaceSidebar, window, cx);
+-                        focus.dispatch_action(&ToggleFocus, window, cx);
+-                    }),
+-            )
+-    }
+-
+     fn render_recent_project_section(
+         &self,
+         recent_projects: Vec<impl IntoElement>,
+@@ -418,9 +368,6 @@ impl Render for WelcomePage {
+     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+         let (first_section, second_section) = CONTENT;
+         let first_section_entries = first_section.entries.len();
+-        let mut next_tab_index = first_section_entries + second_section.entries.len();
+-
+-        let ai_enabled = AgentSettings::get_global(cx).enabled(cx);
+ 
+         let recent_projects = self
+             .recent_workspaces
+@@ -491,25 +438,7 @@ impl Render for WelcomePage {
+                             ),
+                     )
+                     .child(first_section.render(Default::default(), &self.focus_handle))
+-                    .child(second_section)
+-                    .when(ai_enabled && !showing_recent_projects, |this| {
+-                        let agent_tab_index = next_tab_index;
+-                        next_tab_index += 1;
+-                        this.child(self.render_agent_card(agent_tab_index, cx))
+-                    })
+-                    .when(!self.fallback_to_recent_projects, |this| {
+-                        this.child(
+-                            v_flex().gap_4().child(Divider::horizontal()).child(
+-                                Button::new("welcome-exit", "Return to Onboarding")
+-                                    .tab_index(next_tab_index as isize)
+-                                    .full_width()
+-                                    .label_size(LabelSize::XSmall)
+-                                    .on_click(|_, window, cx| {
+-                                        window.dispatch_action(OpenOnboarding.boxed_clone(), cx);
+-                                    }),
+-                            ),
+-                        )
+-                    }),
++                    .child(second_section),
+             )
+     }
+ }
+diff --git a/crates/workspace/src/workspace.rs b/crates/workspace/src/workspace.rs
+index 36dadd80100f7dd119977b07a290c666819e72ed..2fe8c6527cb36fa30bab3f9b568758e7a1ed7a1e 100644
+--- a/crates/workspace/src/workspace.rs
++++ b/crates/workspace/src/workspace.rs
+@@ -41,7 +41,6 @@ pub use path_list::{PathList, SerializedPathList};
+ pub use remote::RemoteConnectionIdentity;
+ pub use toast_layer::{ToastAction, ToastLayer, ToastView};
+ 
+-use agent_settings::AgentSettings;
+ use anyhow::{Context as _, Result, anyhow};
+ use client::{
+     ChannelId, Client, ErrorExt, ParticipantIndex, Status, TypedEnvelope, User, UserStore,
+@@ -12114,14 +12113,7 @@ pub fn open_paths(
+                 if let Some(window) = creation_window {
+                     window
+                         .update(cx, |multi_workspace, _, cx| {
+-                            if AgentSettings::get_global(cx).threads_sidebar.auto_open {
+-                                multi_workspace.open_sidebar(cx);
+-                            } else {
+-                                // Opening the sidebar is also what pins the
+-                                // workspace we are about to navigate away from,
+-                                // so pin it here to keep it in this window.
+-                                multi_workspace.retain_active_workspace(cx);
+-                            }
++                            multi_workspace.retain_active_workspace(cx);
+                         })
+                         .log_err();
+                 }

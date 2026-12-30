@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "binh.buidang" <dangbinh4869@gmail.com>
+Date: Wed, 30 Dec 2026 10:46:45 +0000
+Subject: [PATCH] keep ai, telemetry and updates off
+
+---
+ assets/settings/default.json  | 8 ++++----
+ crates/project/src/project.rs | 7 +++----
+ 2 files changed, 7 insertions(+), 8 deletions(-)
+
+diff --git a/assets/settings/default.json b/assets/settings/default.json
+index ee50f68b79b482fde16f986a7c9c4e98615c181f..37ac1e5a557d3570505353b88bf76908b93d6618 100644
+--- a/assets/settings/default.json
++++ b/assets/settings/default.json
+@@ -1746,9 +1746,9 @@
+   // Control what info is collected by Zed.
+   "telemetry": {
+     // Send debug info like crash reports.
+-    "diagnostics": true,
++    "diagnostics": false,
+     // Send anonymized usage data like what languages you're using Zed with.
+-    "metrics": true,
++    "metrics": false,
+     // Allow sending requests to Anthropic models that cannot be offered with
+     // Zero Data Retention
+     "anthropic_retention": false,
+@@ -1756,10 +1756,10 @@
+   // Whether to disable all AI features in Zed.
+   //
+   // Default: false
+-  "disable_ai": false,
++  "disable_ai": true,
+   // Automatically update Zed. This setting may be ignored on Linux if
+   // installed through a package manager.
+-  "auto_update": true,
++  "auto_update": false,
+   // How to render LSP `textDocument/documentColor` colors in the editor.
+   //
+   // Possible values:
+diff --git a/crates/project/src/project.rs b/crates/project/src/project.rs
+index b854ff7840f77af0dddefc06c79f0493297a7a89..7cbf04179c88e7a9be45b1b47c9035f378f12849 100644
+--- a/crates/project/src/project.rs
++++ b/crates/project/src/project.rs
+@@ -1235,10 +1235,9 @@ pub struct DisableAiSettings {
+ }
+ 
+ impl settings::Settings for DisableAiSettings {
+-    fn from_settings(content: &settings::SettingsContent) -> Self {
+-        Self {
+-            disable_ai: content.project.disable_ai.unwrap().0,
+-        }
++    fn from_settings(_: &settings::SettingsContent) -> Self {
++        // The AI features are not in this build, so no setting can turn them on.
++        Self { disable_ai: true }
+     }
+ }
+ 
