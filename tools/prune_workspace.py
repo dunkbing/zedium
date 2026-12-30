@@ -1,4 +1,5 @@
-"""drop workspace members and dependencies whose crate directory is gone.
+"""drop workspace members and dependencies whose crate directory is gone,
+and shared dependencies that no crate uses anymore.
 
 edits Cargo.toml files line by line, so comments and order survive.
 usage: prune_workspace.py <zed dir>
@@ -6,6 +7,10 @@ usage: prune_workspace.py <zed dir>
 import pathlib
 import re
 import sys
+
+# [patch.crates-io] entries that only removed crates needed. not worked out from
+# the unused dependencies: a patch can also be for a dependency of a dependency.
+PATCHES = {"crash-context", "libwebrtc", "livekit", "webrtc-sys", "windows-capture"}
 
 root = pathlib.Path(sys.argv[1])
 manifest = root / "Cargo.toml"
@@ -45,10 +50,35 @@ def prune(lines):
     return kept
 
 
-manifest.write_bytes("".join(prune(out)).encode())
 for path in sorted(root.glob("crates/*/Cargo.toml")) + sorted(root.glob("tooling/*/Cargo.toml")):
     before = path.read_bytes().decode()
     after = "".join(prune(before.splitlines(keepends=True)))
     if after != before:
         path.write_bytes(after.encode())
-print(f"dropped {len(gone)} crates from the workspace")
+
+used = set()
+for path in root.glob("*/*/Cargo.toml"):
+    for line in path.read_bytes().decode().splitlines():
+        key = re.match(r"(?:\[.*dependencies\.)?([\w-]+)(?:\]|\s*=|\.workspace)", line)
+        if key:
+            used.add(key[1])
+
+kept, skipping, section, unused, patches = [], False, "", 0, set()
+for line in prune(out):
+    section = line.strip() if line.startswith("[") else section
+    if skipping:
+        skipping = not re.match(r"[\]}]", line)
+        continue
+    key = re.match(r"([\w-]+)\s*=\s*(.*)$", line)
+    if key and section == "[workspace.dependencies]" and key[1] not in used:
+        unused += 1
+        skipping = key[2].count("{") > key[2].count("}")
+        continue
+    if key and section == "[patch.crates-io]" and key[1] in PATCHES:
+        patches.add(key[1])
+        continue
+    kept.append(line)
+if patches != PATCHES:
+    sys.exit(f"no such patch in Cargo.toml: {', '.join(sorted(PATCHES - patches))}")
+manifest.write_bytes("".join(kept).encode())
+print(f"dropped {len(gone)} crates and {unused} unused dependencies from the workspace")

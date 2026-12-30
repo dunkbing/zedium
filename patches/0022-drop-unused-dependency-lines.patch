@@ -1,0 +1,55 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "binh.buidang" <dangbinh4869@gmail.com>
+Date: Wed, 30 Dec 2026 17:10:54 +0000
+Subject: [PATCH] drop unused dependency lines
+
+---
+ Cargo.toml | 6 ------
+ 1 file changed, 6 deletions(-)
+
+diff --git a/Cargo.toml b/Cargo.toml
+index c21fa56b6f76d4caf082812fe33d3c5859d6d963..d449381d7a432e329e0bfbe378f4d3324728033b 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -477,7 +477,6 @@ is_executable = "1.0"
+ itertools = "0.14.0"
+ js-sys = "0.3"
+ jsonschema = { version = "0.51", default-features = false }
+-jsonwebtoken = { version = "10.0", default-features = false }
+ libc = "0.2"
+ libsqlite3-sys = { version = "0.30.1", features = ["bundled"] }
+ linkify = "0.10.0"
+@@ -556,7 +555,6 @@ reqwest = { git = "https://github.com/zed-industries/reqwest.git", rev = "33bc76
+     "socks",
+     "stream",
+ ], package = "zed-reqwest", version = "0.12.15-zed" }
+-rsa = { version = "0.10", default-features = false, features = ["encoding", "getrandom", "std"] }
+ rust-embed = { version = "8.11", features = ["include-exclude", "compression"] }
+ rustc-hash = "2.1.0"
+ rustix = { version = "1.1", features = ["fs"] }
+@@ -572,7 +570,6 @@ serde_json_lenient = { version = "0.2", features = [
+     "raw_value",
+ ] }
+ serde_path_to_error = "0.1.17"
+-serde_urlencoded = "0.7"
+ serde_yaml = { package = "serde_yaml_ng", version = "0.10" }
+ sha2 = "0.10"
+ shellexpand = "3.1"
+@@ -600,9 +597,7 @@ time = { version = "0.3", features = [
+     "formatting",
+     "local-offset",
+ ] }
+-tiny_http = "0.12"
+ tokio = "1"
+-tokio-rustls = { version = "0.26", default-features = false }
+ toml = { version = "0.9", default-features = false, features = ["std", "serde", "parse"] }
+ toml_edit = { version = "0.22", default-features = false, features = ["parse"] }
+ tree-sitter = { git = "https://github.com/tree-sitter/tree-sitter", rev = "80e2aa24464f4388d5436f9f13cd02bb46f0ff9c" }
+@@ -742,7 +737,6 @@ wasmtime = { opt-level = 3 }
+ cranelift-codegen = { opt-level = 3 }
+ wasmtime-environ = { opt-level = 3 }
+ wasmtime-internal-cranelift = { opt-level = 3 }
+-minidumper = { opt-level = 3 }
+ serde_json = { opt-level = 3 }
+ # Build single-source-file crates with cg=1 as it helps make `cargo build` of a whole workspace a bit faster
+ activity_indicator = { codegen-units = 1 }
