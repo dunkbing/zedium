@@ -24,7 +24,7 @@ env -u WAYLAND_DISPLAY HOME="$home" XDG_RUNTIME_DIR="$home/run" XDG_CONFIG_HOME=
   HTTP_PROXY=$url HTTPS_PROXY=$url http_proxy=$url https_proxy=$url ALL_PROXY=$url all_proxy=$url NO_PROXY= no_proxy= \
   ZED_ALLOW_EMULATED_GPU=1 ZED_ALLOW_ROOT=true \
   xvfb-run -a strace -f -qq -e trace=connect,sendto -e signal=none -o "$home/net" \
-  "$bin" --foreground --user-data-dir "$home/data" ${open:+"$open"} >"$home/out" 2>&1 &
+  "$bin" --user-data-dir "$home/data" ${open:+"$open"} >"$home/out" 2>&1 &
 pid=$!
 sleep "$seconds"
 zed=$(pgrep -f -- "^$bin .*$home/data" | head -1) ||

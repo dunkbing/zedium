@@ -1,0 +1,588 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "binh.buidang" <dangbinh4869@gmail.com>
+Date: Wed, 30 Dec 2026 11:10:40 +0000
+Subject: [PATCH] drop crash upload and skills from the ssh server
+
+---
+ crates/remote_server/Cargo.toml              |   3 +-
+ crates/remote_server/src/global_skills.rs    | 172 -------------------
+ crates/remote_server/src/headless_project.rs |  58 +------
+ crates/remote_server/src/main.rs             |  10 --
+ crates/remote_server/src/server.rs           | 148 +---------------
+ 5 files changed, 4 insertions(+), 387 deletions(-)
+ delete mode 100644 crates/remote_server/src/global_skills.rs
+
+diff --git a/crates/remote_server/Cargo.toml b/crates/remote_server/Cargo.toml
+index 484313e762bf8c0ee281c46d3dffc5e48ce3c120..287a9f033308b0c367f6f93952e6d893af16a57a 100644
+--- a/crates/remote_server/Cargo.toml
++++ b/crates/remote_server/Cargo.toml
+@@ -38,7 +38,7 @@ fs.workspace = true
+ futures.workspace = true
+ git.workspace = true
+ git_hosting_providers.workspace = true
+-gpui = { workspace = true, features = ["profiler"] }
++gpui.workspace = true
+ gpui_platform.workspace = true
+ gpui_tokio.workspace = true
+ http_client.workspace = true
+@@ -67,7 +67,6 @@ shellexpand.workspace = true
+ smol.workspace = true
+ sysinfo.workspace = true
+ task.workspace = true
+-telemetry.workspace = true
+ terminal.workspace = true
+ util.workspace = true
+ worktree.workspace = true
+diff --git a/crates/remote_server/src/global_skills.rs b/crates/remote_server/src/global_skills.rs
+deleted file mode 100644
+index 4a86031e97ebcff1f19f09334a84ca8cce0bb05b..0000000000000000000000000000000000000000
+--- a/crates/remote_server/src/global_skills.rs
++++ /dev/null
+@@ -1,172 +0,0 @@
+-use std::path::{Component, Path, PathBuf};
+-use std::sync::Arc;
+-
+-use agent_skills::{GlobalSkillFileOperation, SkillSource};
+-use anyhow::{Context as _, Result};
+-use fs::Fs;
+-use gpui::{AsyncApp, Context, Entity, Task};
+-use rpc::{
+-    AnyProtoClient, TypedEnvelope,
+-    proto::{self, REMOTE_SERVER_PROJECT_ID},
+-};
+-use util::ResultExt as _;
+-
+-/// Serves the remote machine's `~/.agents/skills` to the client.
+-pub struct GlobalSkills {
+-    fs: Arc<dyn Fs>,
+-    session: AnyProtoClient,
+-    watch_task: Option<Task<()>>,
+-}
+-
+-impl GlobalSkills {
+-    pub fn new(fs: Arc<dyn Fs>, session: AnyProtoClient, cx: &mut Context<Self>) -> Self {
+-        session.add_request_handler(cx.weak_entity(), Self::handle_get_global_skills);
+-        session.add_request_handler(cx.weak_entity(), Self::handle_create_global_skill);
+-        session.add_request_handler(cx.weak_entity(), Self::handle_trash_global_skill);
+-        session.add_request_handler(cx.weak_entity(), Self::handle_resolve_global_skill_path);
+-        session.add_request_handler(
+-            cx.weak_entity(),
+-            Self::handle_apply_global_skill_file_operation,
+-        );
+-        Self {
+-            fs,
+-            session,
+-            watch_task: None,
+-        }
+-    }
+-
+-    async fn handle_get_global_skills(
+-        this: Entity<Self>,
+-        _: TypedEnvelope<proto::GetGlobalSkills>,
+-        mut cx: AsyncApp,
+-    ) -> Result<proto::GetGlobalSkillsResponse> {
+-        let fs = this.read_with(&cx, |this, _| this.fs.clone());
+-        let skills_dir = agent_skills::global_skills_dir();
+-        let mut response = proto::GetGlobalSkillsResponse::default();
+-        if !fs.is_dir(&skills_dir).await {
+-            return Ok(response);
+-        }
+-        this.update(&mut cx, |this, cx| this.watch(skills_dir.clone(), cx));
+-
+-        // Only the frontmatter is sent. The agent reads a skill's body when it's used.
+-        let results =
+-            agent_skills::load_skills_from_directory(&fs, &skills_dir, SkillSource::Global).await;
+-        response.results = results
+-            .into_iter()
+-            .map(|result| proto::GlobalSkillLoadResult {
+-                variant: Some(match result {
+-                    Ok(skill) => proto::global_skill_load_result::Variant::Skill(skill.to_proto()),
+-                    Err(error) => proto::global_skill_load_result::Variant::Error(error.to_proto()),
+-                }),
+-            })
+-            .collect();
+-        Ok(response)
+-    }
+-
+-    /// Tells the client when global skills change, until the skills
+-    /// directory is removed. The next request watches it again.
+-    fn watch(&mut self, skills_dir: PathBuf, cx: &mut Context<Self>) {
+-        if self.watch_task.is_some() {
+-            return;
+-        }
+-        let fs = self.fs.clone();
+-        let session = self.session.clone();
+-        self.watch_task = Some(cx.spawn(async move |this, cx| {
+-            agent_skills::watch_skills_dir(fs, skills_dir, || {
+-                session
+-                    .send(proto::GlobalSkillsChanged {
+-                        project_id: REMOTE_SERVER_PROJECT_ID,
+-                    })
+-                    .log_err();
+-                true
+-            })
+-            .await;
+-            this.update(cx, |this, _| this.watch_task = None).ok();
+-        }));
+-    }
+-
+-    async fn handle_create_global_skill(
+-        this: Entity<Self>,
+-        envelope: TypedEnvelope<proto::CreateGlobalSkill>,
+-        cx: AsyncApp,
+-    ) -> Result<proto::CreateGlobalSkillResponse> {
+-        let fs = this.read_with(&cx, |this, _| this.fs.clone());
+-        let payload = envelope.payload;
+-        agent_skills::validate_name(&payload.name).map_err(anyhow::Error::msg)?;
+-        let skill_file_path = agent_skills::write_skill_to_disk(
+-            fs.as_ref(),
+-            &agent_skills::global_skills_dir(),
+-            &payload.name,
+-            &payload.description,
+-            &payload.body,
+-            payload.disable_model_invocation,
+-        )
+-        .await?;
+-        Ok(proto::CreateGlobalSkillResponse {
+-            skill_file_path: skill_file_path.to_string_lossy().into_owned(),
+-        })
+-    }
+-
+-    async fn handle_trash_global_skill(
+-        this: Entity<Self>,
+-        envelope: TypedEnvelope<proto::TrashGlobalSkill>,
+-        cx: AsyncApp,
+-    ) -> Result<proto::Ack> {
+-        let fs = this.read_with(&cx, |this, _| this.fs.clone());
+-        let directory_name = envelope.payload.directory_name;
+-        // Only a direct child of the skills directory may be trashed.
+-        let mut components = Path::new(&directory_name).components();
+-        anyhow::ensure!(
+-            matches!(
+-                (components.next(), components.next()),
+-                (Some(Component::Normal(_)), None)
+-            ),
+-            "invalid skill directory name {directory_name:?}"
+-        );
+-        fs.trash(
+-            &agent_skills::global_skills_dir().join(&directory_name),
+-            fs::RemoveOptions {
+-                recursive: true,
+-                ignore_if_not_exists: true,
+-            },
+-        )
+-        .await?;
+-        Ok(proto::Ack {})
+-    }
+-
+-    async fn handle_resolve_global_skill_path(
+-        this: Entity<Self>,
+-        envelope: TypedEnvelope<proto::ResolveGlobalSkillPath>,
+-        cx: AsyncApp,
+-    ) -> Result<proto::ResolveGlobalSkillPathResponse> {
+-        let fs = this.read_with(&cx, |this, _| this.fs.clone());
+-        let payload = envelope.payload;
+-        let located = agent_skills::locate_global_skill_path(
+-            Path::new(&payload.path),
+-            fs.as_ref(),
+-            payload.may_not_exist,
+-        )
+-        .await;
+-        Ok(match located {
+-            Some(located) => proto::ResolveGlobalSkillPathResponse {
+-                path: Some(located.path.to_string_lossy().into_owned()),
+-                is_skills_dir: located.is_skills_dir,
+-                is_linked: located.is_linked,
+-            },
+-            None => proto::ResolveGlobalSkillPathResponse::default(),
+-        })
+-    }
+-
+-    async fn handle_apply_global_skill_file_operation(
+-        this: Entity<Self>,
+-        envelope: TypedEnvelope<proto::ApplyGlobalSkillFileOperation>,
+-        cx: AsyncApp,
+-    ) -> Result<proto::Ack> {
+-        let fs = this.read_with(&cx, |this, _| this.fs.clone());
+-        let operation = GlobalSkillFileOperation::from_proto(
+-            envelope.payload.operation.context("missing operation")?,
+-        );
+-        agent_skills::apply_global_skill_file_operation(fs.as_ref(), operation).await?;
+-        Ok(proto::Ack {})
+-    }
+-}
+diff --git a/crates/remote_server/src/headless_project.rs b/crates/remote_server/src/headless_project.rs
+index dabc30ca6e9bb4f4f6ef0a842e5017c8191258b4..1a52a0ee3158fe06c91d5b9c29c9d492fcc41ca5 100644
+--- a/crates/remote_server/src/headless_project.rs
++++ b/crates/remote_server/src/headless_project.rs
+@@ -1,9 +1,7 @@
+-use crate::global_skills::GlobalSkills;
+ use anyhow::{Context as _, Result, anyhow};
+ use client::ProjectId;
+ use collections::HashMap;
+ use collections::HashSet;
+-use gpui::TasksIncluded;
+ use language::File;
+ use lsp::LanguageServerId;
+ 
+@@ -75,12 +73,10 @@ pub struct HeadlessProject {
+     pub extensions: Entity<HeadlessExtensionStore>,
+     pub git_store: Entity<GitStore>,
+     pub environment: Entity<ProjectEnvironment>,
+-    pub profiling_collector: gpui::ProfilingCollector,
+     // Used mostly to keep alive the toolchain store for RPC handlers.
+     // Local variant is used within LSP store, but that's a separate entity.
+     pub _toolchain_store: Entity<ToolchainStore>,
+     pub kernels: HashMap<String, Child>,
+-    _global_skills: Entity<GlobalSkills>,
+     search_buffer_batches: async_channel::Sender<SearchBufferBatch>,
+     _search_buffer_sender: Task<()>,
+     _resource_settings_subscriptions: [gpui::Subscription; 2],
+@@ -168,7 +164,7 @@ impl HeadlessProject {
+             managed_resources,
+             languages,
+             extension_host_proxy: proxy,
+-            startup_time,
++            startup_time: _,
+         }: HeadlessAppState,
+         init_worktree_trust: bool,
+         cx: &mut Context<Self>,
+@@ -363,7 +359,6 @@ impl HeadlessProject {
+             cx,
+         );
+ 
+-        let global_skills = cx.new(|cx| GlobalSkills::new(fs.clone(), session.clone(), cx));
+ 
+         // local_machine -> ssh handlers
+         session.subscribe_to_entity(REMOTE_SERVER_PROJECT_ID, &worktree_store);
+@@ -384,7 +379,6 @@ impl HeadlessProject {
+         session.add_request_handler(cx.weak_entity(), Self::handle_shutdown_remote_server);
+         session.add_request_handler(cx.weak_entity(), Self::handle_ping);
+         session.add_request_handler(cx.weak_entity(), Self::handle_get_processes);
+-        session.add_request_handler(cx.weak_entity(), Self::handle_get_remote_profiling_data);
+ 
+         session.add_entity_request_handler(Self::handle_add_worktree);
+         session.add_request_handler(cx.weak_entity(), Self::handle_remove_worktree);
+@@ -502,10 +496,8 @@ impl HeadlessProject {
+             extensions,
+             git_store,
+             environment,
+-            profiling_collector: gpui::ProfilingCollector::new(startup_time),
+             _toolchain_store: toolchain_store,
+             kernels: Default::default(),
+-            _global_skills: global_skills,
+             search_buffer_batches,
+             _search_buffer_sender: search_buffer_sender,
+         }
+@@ -1486,54 +1478,6 @@ impl HeadlessProject {
+         Ok(proto::GetProcessesResponse { processes })
+     }
+ 
+-    async fn handle_get_remote_profiling_data(
+-        this: Entity<Self>,
+-        envelope: TypedEnvelope<proto::GetRemoteProfilingData>,
+-        cx: AsyncApp,
+-    ) -> Result<proto::GetRemoteProfilingDataResponse> {
+-        let foreground_only = envelope.payload.foreground_only;
+-
+-        let (deltas, now_nanos) = cx.update(|cx| {
+-            let timings = if foreground_only {
+-                vec![gpui::profiler::get_current_thread_timings(
+-                    TasksIncluded::OnlyCompleted,
+-                )]
+-            } else {
+-                gpui::profiler::get_all_timings(TasksIncluded::OnlyCompleted)
+-            };
+-            this.update(cx, |this, _cx| {
+-                let deltas = this.profiling_collector.collect_unseen(timings);
+-                let now_nanos = Instant::now()
+-                    .duration_since(this.profiling_collector.startup_time())
+-                    .as_nanos() as u64;
+-                (deltas, now_nanos)
+-            })
+-        });
+-
+-        let threads = deltas
+-            .into_iter()
+-            .map(|delta| proto::RemoteProfilingThread {
+-                thread_name: delta.thread_name,
+-                thread_id: delta.thread_id,
+-                timings: delta
+-                    .new_timings
+-                    .into_iter()
+-                    .map(|t| proto::RemoteProfilingTiming {
+-                        location: Some(proto::RemoteProfilingLocation {
+-                            file: t.location.file.to_string(),
+-                            line: t.location.line,
+-                            column: t.location.column,
+-                        }),
+-                        start_nanos: t.start as u64,
+-                        duration_nanos: t.duration as u64,
+-                    })
+-                    .collect(),
+-            })
+-            .collect();
+-
+-        Ok(proto::GetRemoteProfilingDataResponse { threads, now_nanos })
+-    }
+-
+     async fn handle_get_directory_environment(
+         this: Entity<Self>,
+         envelope: TypedEnvelope<proto::GetDirectoryEnvironment>,
+diff --git a/crates/remote_server/src/main.rs b/crates/remote_server/src/main.rs
+index 633da3be487b381077c97ae8606a9a0e6efa2c83..f4e1bc1a79d445b0c1504480f57fb87a068f43cb 100644
+--- a/crates/remote_server/src/main.rs
++++ b/crates/remote_server/src/main.rs
+@@ -1,7 +1,6 @@
+ use clap::Parser;
+ use remote_server::Commands;
+ use std::io::Write as _;
+-use std::path::PathBuf;
+ 
+ #[derive(Parser)]
+ #[command(disable_version_flag = true)]
+@@ -12,10 +11,6 @@ struct Cli {
+     /// by having Zed act like netcat communicating over a Unix socket.
+     #[arg(long, hide = true)]
+     askpass: Option<String>,
+-    /// Used for recording minidumps on crashes by having the server run a separate
+-    /// process communicating over a socket.
+-    #[arg(long, hide = true)]
+-    crash_handler: Option<PathBuf>,
+     /// Used for loading the environment from the project.
+     #[arg(long, hide = true)]
+     printenv: bool,
+@@ -35,11 +30,6 @@ fn main() -> anyhow::Result<()> {
+         return Ok(());
+     }
+ 
+-    if let Some(socket) = &cli.crash_handler {
+-        crashes::crash_server(socket.as_path(), paths::logs_dir().clone());
+-        return Ok(());
+-    }
+-
+     if cli.printenv {
+         util::shell_env::print_env();
+         return Ok(());
+diff --git a/crates/remote_server/src/server.rs b/crates/remote_server/src/server.rs
+index 48a11321a1cf721a24d30d2f4cdbd3f9d5015ca4..c89b1c84c7cd6825bdd994daa9b9daec56df69f8 100644
+--- a/crates/remote_server/src/server.rs
++++ b/crates/remote_server/src/server.rs
+@@ -1,6 +1,5 @@
+ #[cfg(unix)]
+ mod exec;
+-mod global_skills;
+ mod headless_project;
+ mod tcp;
+ 
+@@ -26,14 +25,13 @@ use futures::{
+     AsyncRead, AsyncWrite, AsyncWriteExt, FutureExt, SinkExt, channel::mpsc, select, select_biased,
+ };
+ use git::GitHostingProviderRegistry;
+-use gpui::{App, AppContext as _, Context, Entity, UpdateGlobal as _};
++use gpui::{App, AppContext as _, Context, UpdateGlobal as _};
+ use gpui_tokio::Tokio;
+ use http_client::{Url, read_proxy_from_env};
+ use language::LanguageRegistry;
+ use net::async_net::{UnixListener, UnixStream};
+ use paths::logs_dir;
+ use project::trusted_worktrees;
+-use proto::CrashReport;
+ use release_channel::{AppCommitSha, AppVersion, RELEASE_CHANNEL, ReleaseChannel};
+ use remote::{
+     RemoteClient,
+@@ -43,10 +41,9 @@ use remote::{
+ };
+ use reqwest_client::ReqwestClient;
+ use rpc::proto::{self, Envelope, REMOTE_SERVER_PROJECT_ID};
+-use rpc::{AnyProtoClient, TypedEnvelope};
++use rpc::AnyProtoClient;
+ use settings::{Settings, SettingsStore, watch_config_file};
+ use smol::{
+-    Timer,
+     channel::{Receiver, Sender},
+     io::AsyncReadExt,
+     stream::StreamExt as _,
+@@ -334,87 +331,6 @@ fn init_logging_server(log_file_path: &Path) -> Result<Receiver<Vec<u8>>> {
+     Ok(rx)
+ }
+ 
+-/// Initializes the telemetry queue on the remote server, forwarding every
+-/// emitted event to the connected client over the proto channel.
+-///
+-/// The remote server cannot upload telemetry itself (it has no logged-in user,
+-/// no checksum seed, and no Telemetry instance), so without this its
+-/// `telemetry::event!` calls are silently dropped. The client attributes these
+-/// events to the remote host using the platform it already detected during
+-/// connection setup, so no OS metadata needs to be sent here.
+-fn init_telemetry_forwarding(session: AnyProtoClient, cx: &mut App) {
+-    let (tx, mut rx) = mpsc::unbounded::<telemetry::Event>();
+-    telemetry::init(tx);
+-
+-    cx.background_spawn(async move {
+-        while let Some(event) = rx.next().await {
+-            let Some(event_json) = serde_json::to_string(&event).log_err() else {
+-                continue;
+-            };
+-            session
+-                .send(proto::TelemetryEvent {
+-                    project_id: REMOTE_SERVER_PROJECT_ID,
+-                    event_json,
+-                })
+-                .log_err();
+-        }
+-    })
+-    .detach();
+-}
+-
+-fn handle_crash_files_requests(project: &Entity<HeadlessProject>, client: &AnyProtoClient) {
+-    client.add_request_handler(
+-        project.downgrade(),
+-        |_, _: TypedEnvelope<proto::GetCrashFiles>, _cx| async move {
+-            let mut legacy_panics = Vec::new();
+-            let mut crashes = Vec::new();
+-            let mut children = smol::fs::read_dir(paths::logs_dir()).await?;
+-            while let Some(child) = children.next().await {
+-                let child = child?;
+-                let child_path = child.path();
+-
+-                let extension = child_path.extension();
+-                if extension == Some(OsStr::new("panic")) {
+-                    let filename = if let Some(filename) = child_path.file_name() {
+-                        filename.to_string_lossy()
+-                    } else {
+-                        continue;
+-                    };
+-
+-                    if !filename.starts_with("zed") {
+-                        continue;
+-                    }
+-
+-                    let file_contents = smol::fs::read_to_string(&child_path)
+-                        .await
+-                        .context("error reading panic file")?;
+-
+-                    legacy_panics.push(file_contents);
+-                    smol::fs::remove_file(&child_path)
+-                        .await
+-                        .context("error removing panic")
+-                        .log_err();
+-                } else if extension == Some(OsStr::new("dmp")) {
+-                    let mut json_path = child_path.clone();
+-                    json_path.set_extension("json");
+-                    if let Ok(json_content) = smol::fs::read_to_string(&json_path).await {
+-                        crashes.push(CrashReport {
+-                            metadata: json_content,
+-                            minidump_contents: smol::fs::read(&child_path).await?,
+-                        });
+-                        smol::fs::remove_file(&child_path).await.log_err();
+-                        smol::fs::remove_file(&json_path).await.log_err();
+-                    } else {
+-                        log::error!("Couldn't find json metadata for crash: {child_path:?}");
+-                    }
+-                }
+-            }
+-
+-            anyhow::Ok(proto::GetCrashFilesResponse { crashes })
+-        },
+-    );
+-}
+-
+ struct ServerListeners {
+     stdin: UnixListener,
+     stdout: UnixListener,
+@@ -606,34 +522,6 @@ pub fn execute_run(
+     let startup_time = Instant::now();
+     let app = gpui_platform::headless();
+     let pid = std::process::id();
+-    let id = pid.to_string();
+-    let should_install_crash_handler =
+-        client::telemetry::should_install_crash_handler(*RELEASE_CHANNEL);
+-
+-    let crash_handler = if should_install_crash_handler {
+-        Some(app.background_executor().spawn(crashes::init(
+-            crashes::InitCrashHandler {
+-                session_id: id,
+-                zed_version: VERSION.to_owned(),
+-                binary: "zed-remote-server".to_string(),
+-                release_channel: release_channel::RELEASE_CHANNEL_NAME.clone(),
+-                commit_sha: option_env!("ZED_COMMIT_SHA").unwrap_or("no_sha").to_owned(),
+-            },
+-            {
+-                let background_executor = app.background_executor();
+-                move |task| {
+-                    background_executor.spawn(task).detach();
+-                }
+-            },
+-            |pid| paths::temp_dir().join(format!("zed-remote-server-crash-handler-{pid}")),
+-            // we are running outside gpui
+-            #[allow(clippy::disallowed_methods)]
+-            |duration| FutureExt::map(Timer::after(duration), |_| ()),
+-        )))
+-    } else {
+-        crashes::force_backtrace();
+-        None
+-    };
+     let log_rx = init_logging_server(&log_file)?;
+     log::info!(
+         "starting up with PID {}:\npid_file: {:?}, log_file: {:?}, stdin_socket: {:?}, stdout_socket: {:?}, stderr_socket: {:?}",
+@@ -682,13 +570,6 @@ pub fn execute_run(
+     #[cfg(unix)]
+     let quit_exec_socket = cleanup_exec_socket.clone();
+     let run = move |cx: &mut App| {
+-        if let Some(crash_handler) = crash_handler {
+-            cx.spawn(async move |_cx| {
+-                let _crash_handler = crash_handler.await;
+-                // cx.update(|cx| cx.set_global(CrashHandler(crash_handler)))
+-            })
+-            .detach();
+-        }
+         settings::init(cx);
+         let app_commit_sha = option_env!("ZED_COMMIT_SHA").map(|s| AppCommitSha::new(s.to_owned()));
+         let app_version = AppVersion::load(
+@@ -710,7 +591,6 @@ pub fn execute_run(
+ 
+         log::info!("gpui app started, initializing server");
+         let session = start_server(listeners, log_rx, cx, is_wsl_interop);
+-        init_telemetry_forwarding(session.clone(), cx);
+         trusted_worktrees::init(HashMap::default(), cx);
+ 
+         GitHostingProviderRegistry::set_global(git_hosting_provider_registry, cx);
+@@ -769,7 +649,6 @@ pub fn execute_run(
+             )
+         });
+ 
+-        handle_crash_files_requests(&project, &session);
+         #[cfg(unix)]
+         handle_staged_command_requests(&project, &session, exec_socket, cx.background_executor());
+         #[cfg(unix)]
+@@ -914,29 +793,6 @@ pub(crate) fn execute_proxy(
+ 
+     let server_paths = ServerPaths::new(&identifier)?;
+ 
+-    let id = std::process::id().to_string();
+-    let should_install_crash_handler =
+-        client::telemetry::should_install_crash_handler(*RELEASE_CHANNEL);
+-
+-    if should_install_crash_handler {
+-        smol::spawn(crashes::init(
+-            crashes::InitCrashHandler {
+-                session_id: id,
+-                zed_version: VERSION.to_owned(),
+-                binary: "zed-remote-proxy".to_string(),
+-                release_channel: release_channel::RELEASE_CHANNEL_NAME.clone(),
+-                commit_sha: option_env!("ZED_COMMIT_SHA").unwrap_or("no_sha").to_owned(),
+-            },
+-            |task| {
+-                smol::spawn(task).detach();
+-            },
+-            |pid| paths::temp_dir().join(format!("zed-remote-server-proxy-crash-handler-{pid}")),
+-            // we are running outside gpui
+-            #[allow(clippy::disallowed_methods)]
+-            |duration| FutureExt::map(Timer::after(duration), |_| ()),
+-        ))
+-        .detach();
+-    };
+     log::info!("starting proxy process. PID: {}", std::process::id());
+     let server_pid = {
+         let server_pid =
