@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 # start zed headless with a fresh profile, leave it idle, then report memory,
 # threads and every network address it tried to reach. linux only.
-#   checks/idle.sh <zed binary> [seconds] [path to open]
+#   checks/idle.sh <zed binary> [seconds] [paths to open]
 # needs xvfb-run, strace and a vulkan driver (mesa's lavapipe will do).
 set -euo pipefail
 cd_to=$(dirname "$(realpath "$0")")/..
-bin=$(realpath "$1") seconds=${2:-30} open=${3:-}
+bin=$(realpath "$1") seconds=${2:-30}
 home=$(mktemp -d)
 pid= proxy=
 trap 'kill $pid $proxy 2>/dev/null; wait 2>/dev/null; rm -rf "$home"' EXIT
 mkdir -p "$home/run" && chmod 700 "$home/run"
-[ -z "$open" ] || open=$(realpath "$open")
+open=()
+for path in "${@:3}"; do open+=("$(realpath "$path")"); done
 cd "$cd_to"
 
 touch "$home/hosts"
@@ -24,7 +25,7 @@ env -u WAYLAND_DISPLAY HOME="$home" XDG_RUNTIME_DIR="$home/run" XDG_CONFIG_HOME=
   HTTP_PROXY=$url HTTPS_PROXY=$url http_proxy=$url https_proxy=$url ALL_PROXY=$url all_proxy=$url NO_PROXY= no_proxy= \
   ZED_ALLOW_EMULATED_GPU=1 ZED_ALLOW_ROOT=true \
   xvfb-run -a strace -f -qq -e trace=connect,sendto -e signal=none -o "$home/net" \
-  "$bin" --user-data-dir "$home/data" ${open:+"$open"} >"$home/out" 2>&1 &
+  "$bin" --user-data-dir "$home/data" ${open[@]+"${open[@]}"} >"$home/out" 2>&1 &
 pid=$!
 sleep "$seconds"
 zed=$(pgrep -f -- "^$bin .*$home/data" | head -1) ||
