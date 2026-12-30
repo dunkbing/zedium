@@ -14,6 +14,7 @@ crates/client/src/telemetry/event_coalescer.rs
 # collab, calls
 crates/audio
 crates/call
+crates/screen_capture
 crates/channel
 crates/collab
 crates/collab_ui
@@ -42,6 +43,20 @@ crates/web_search
 crates/web_search_providers
 crates/sandbox
 crates/sandbox_linux
+crates/ui/src/components/ai
+crates/ui/src/components/ai.rs
+crates/client/src/llm_token.rs
+crates/cloud_api_client/src/llm_token.rs
+crates/context_server
+crates/oauth_callback_server
+crates/project/src/agent_registry_store.rs
+crates/project/src/agent_server_store.rs
+crates/project/src/context_server_store
+crates/project/src/context_server_store.rs
+crates/project/src/registry_archive.rs
+crates/project/src/registry_npm.rs
+crates/project/tests/integration/agent_registry_store.rs
+crates/project/tests/integration/context_server_store.rs
 
 # model providers
 crates/anthropic
@@ -69,6 +84,7 @@ crates/x_ai
 crates/x_ai_subscribed
 
 # edit prediction
+crates/zeta_prompt
 crates/edit_prediction
 crates/edit_prediction_cli
 crates/edit_prediction_context

@@ -1,0 +1,1196 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "binh.buidang" <dangbinh4869@gmail.com>
+Date: Wed, 30 Dec 2026 15:12:10 +0000
+Subject: [PATCH] drop mcp servers and ai leftovers
+
+---
+ crates/client/src/client.rs                   |  79 +-------
+ .../cloud_api_client/src/cloud_api_client.rs  |  69 -------
+ crates/cloud_api_types/src/cloud_api_types.rs | 130 -------------
+ .../src/wasm_host/wit/since_v0_8_0.rs         |  42 +---
+ .../src/components/extension_card.rs          |  62 +-----
+ crates/extensions_ui/src/extensions_ui.rs     |  28 +--
+ crates/project/src/project.rs                 |  70 -------
+ crates/project/src/project_settings.rs        | 181 +-----------------
+ crates/remote_server/src/headless_project.rs  |  36 +---
+ crates/ui/src/components.rs                   |   2 -
+ crates/workspace/src/notifications.rs         |   2 -
+ 11 files changed, 14 insertions(+), 687 deletions(-)
+
+diff --git a/crates/client/src/client.rs b/crates/client/src/client.rs
+index e232d5025210cacc2b9963d7001f2bf9760d69df..1b9d9277a2f4fd82c34ddba9a055c4cbc8e89c99 100644
+--- a/crates/client/src/client.rs
++++ b/crates/client/src/client.rs
+@@ -1,7 +1,6 @@
+ #[cfg(any(test, feature = "test-support"))]
+ pub mod test;
+ 
+-mod llm_token;
+ mod proxy;
+ pub mod telemetry;
+ pub mod user;
+@@ -14,10 +13,8 @@ use async_tungstenite::tungstenite::{
+     http::{HeaderValue, Request, StatusCode},
+ };
+ use clock::SystemClock;
+-use cloud_api_client::LlmApiToken;
+ use cloud_api_client::websocket_protocol::MessageToClient;
+-use cloud_api_client::{ClientApiError, CloudApiClient};
+-use cloud_api_types::OrganizationId;
++use cloud_api_client::CloudApiClient;
+ use credentials_provider::CredentialsProvider;
+ use feature_flags::FeatureFlagAppExt as _;
+ use futures::{
+@@ -54,7 +51,6 @@ use tokio::net::TcpStream;
+ use url::Url;
+ use util::{ConnectionResult, ResultExt};
+ 
+-pub use llm_token::*;
+ pub use rpc::*;
+ pub use telemetry_events::Event;
+ pub use user::*;
+@@ -1593,79 +1589,6 @@ impl Client {
+         })
+     }
+ 
+-    pub async fn cached_llm_token(
+-        &self,
+-        llm_token: &LlmApiToken,
+-        organization_id: OrganizationId,
+-    ) -> Result<String, ClientApiError> {
+-        let system_id = self.telemetry().system_id().map(|x| x.to_string());
+-        let cloud_client = self.cloud_client();
+-        let result = llm_token
+-            .cached(&cloud_client, system_id, organization_id)
+-            .await;
+-        if let Err(ClientApiError::Unauthorized) = result {
+-            self.request_sign_out();
+-        }
+-        result
+-    }
+-
+-    /// Sends an authenticated request to the Zed LLM service, retrying once
+-    /// with a refreshed token if the server signals that the cached LLM
+-    /// token is expired or otherwise rejected. Returns the raw response so
+-    /// callers can inspect headers and stream the body.
+-    pub async fn authenticated_llm_request(
+-        &self,
+-        llm_token: &LlmApiToken,
+-        organization_id: OrganizationId,
+-        build_request: impl Fn(&str) -> Result<http_client::Request<http_client::AsyncBody>>,
+-    ) -> Result<http_client::Response<http_client::AsyncBody>> {
+-        let http_client = self.http_client();
+-        let token = self
+-            .cached_llm_token(llm_token, organization_id.clone())
+-            .await?;
+-        let response = http_client.send(build_request(&token)?).await?;
+-        if !response.needs_llm_token_refresh()
+-            && response.status() != http_client::http::StatusCode::UNAUTHORIZED
+-        {
+-            return Ok(response);
+-        }
+-        log::info!("LLM token rejected; refreshing and retrying request");
+-        let token = self.refresh_llm_token(llm_token, organization_id).await?;
+-        http_client.send(build_request(&token)?).await
+-    }
+-
+-    pub async fn refresh_llm_token(
+-        &self,
+-        llm_token: &LlmApiToken,
+-        organization_id: OrganizationId,
+-    ) -> Result<String, ClientApiError> {
+-        let system_id = self.telemetry().system_id().map(|x| x.to_string());
+-        let cloud_client = self.cloud_client();
+-        let result = llm_token
+-            .refresh(&cloud_client, system_id, organization_id)
+-            .await;
+-        if let Err(ClientApiError::Unauthorized) = result {
+-            self.request_sign_out();
+-        }
+-        result
+-    }
+-
+-    pub async fn clear_and_refresh_llm_token(
+-        &self,
+-        llm_token: &LlmApiToken,
+-        organization_id: OrganizationId,
+-    ) -> Result<String, ClientApiError> {
+-        let system_id = self.telemetry().system_id().map(|x| x.to_string());
+-        let cloud_client = self.cloud_client();
+-        let result = llm_token
+-            .clear_and_refresh(&cloud_client, system_id, organization_id)
+-            .await;
+-        if let Err(ClientApiError::Unauthorized) = result {
+-            self.request_sign_out();
+-        }
+-        result
+-    }
+-
+     pub async fn sign_out(self: &Arc<Self>, cx: &AsyncApp) {
+         self.state.write().credentials = None;
+         self.cloud_client.clear_credentials();
+diff --git a/crates/cloud_api_client/src/cloud_api_client.rs b/crates/cloud_api_client/src/cloud_api_client.rs
+index b98b6c60c8fd0539ea7299ecb43a39d909713a53..a62c27f8c64aeb46712008b6a4d77207ced4b1ba 100644
+--- a/crates/cloud_api_client/src/cloud_api_client.rs
++++ b/crates/cloud_api_client/src/cloud_api_client.rs
+@@ -1,4 +1,3 @@
+-mod llm_token;
+ mod websocket;
+ 
+ use std::sync::Arc;
+@@ -14,8 +13,6 @@ use parking_lot::RwLock;
+ use serde::de::DeserializeOwned;
+ use thiserror::Error;
+ 
+-pub use llm_token::LlmApiToken;
+-
+ struct Credentials {
+     user_id: u32,
+     access_token: String,
+@@ -125,30 +122,6 @@ impl CloudApiClient {
+             .await
+     }
+ 
+-    async fn create_llm_token(
+-        &self,
+-        system_id: Option<String>,
+-        organization_id: OrganizationId,
+-    ) -> Result<CreateLlmTokenResponse, ClientApiError> {
+-        let request_builder = Request::builder()
+-            .method(Method::POST)
+-            .uri(
+-                self.http_client
+-                    .build_zed_cloud_url("/client/llm_tokens")
+-                    .map_err(ClientApiError::RequestBuildFailed)?
+-                    .as_ref(),
+-            )
+-            .when_some(system_id, |builder, system_id| {
+-                builder.header(ZED_SYSTEM_ID_HEADER_NAME, system_id)
+-            });
+-
+-        self.send_authenticated_json_request(
+-            request_builder,
+-            Json(CreateLlmTokenBody { organization_id }),
+-        )
+-        .await
+-    }
+-
+     pub async fn update_system_settings(
+         &self,
+         system_id: String,
+@@ -268,48 +241,6 @@ impl CloudApiClient {
+             }
+         }
+     }
+-
+-    pub async fn submit_agent_feedback(&self, body: SubmitAgentThreadFeedbackBody) -> Result<()> {
+-        let request = Request::builder().method(Method::POST).uri(
+-            self.http_client
+-                .build_zed_cloud_url("/client/feedback/agent_thread")?
+-                .as_ref(),
+-        );
+-
+-        self.send_authenticated_request(request, AsyncBody::from(serde_json::to_string(&body)?))
+-            .await?;
+-        Ok(())
+-    }
+-
+-    pub async fn submit_agent_feedback_comments(
+-        &self,
+-        body: SubmitAgentThreadFeedbackCommentsBody,
+-    ) -> Result<()> {
+-        let request = Request::builder().method(Method::POST).uri(
+-            self.http_client
+-                .build_zed_cloud_url("/client/feedback/agent_thread_comments")?
+-                .as_ref(),
+-        );
+-
+-        self.send_authenticated_request(request, AsyncBody::from(serde_json::to_string(&body)?))
+-            .await?;
+-        Ok(())
+-    }
+-
+-    pub async fn submit_edit_prediction_feedback(
+-        &self,
+-        body: SubmitEditPredictionFeedbackBody,
+-    ) -> Result<()> {
+-        let request = Request::builder().method(Method::POST).uri(
+-            self.http_client
+-                .build_zed_cloud_url("/client/feedback/edit_prediction")?
+-                .as_ref(),
+-        );
+-
+-        self.send_authenticated_request(request, AsyncBody::from(serde_json::to_string(&body)?))
+-            .await?;
+-        Ok(())
+-    }
+ }
+ 
+ fn build_request(
+diff --git a/crates/cloud_api_types/src/cloud_api_types.rs b/crates/cloud_api_types/src/cloud_api_types.rs
+index 8c00b45abd2e96c48982afc879630e556e6d010d..88599495b0184a47b55927d35d299baf014df0df 100644
+--- a/crates/cloud_api_types/src/cloud_api_types.rs
++++ b/crates/cloud_api_types/src/cloud_api_types.rs
+@@ -6,8 +6,6 @@ mod timestamp;
+ pub mod websocket_protocol;
+ 
+ use std::collections::BTreeMap;
+-use std::ops::Range;
+-use std::path::Path;
+ use std::sync::Arc;
+ 
+ use serde::{Deserialize, Serialize};
+@@ -85,19 +83,6 @@ pub struct OrganizationEditPredictionConfiguration {
+     pub is_feedback_enabled: bool,
+ }
+ 
+-#[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
+-pub struct LlmToken(pub String);
+-
+-#[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
+-pub struct CreateLlmTokenBody {
+-    pub organization_id: OrganizationId,
+-}
+-
+-#[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
+-pub struct CreateLlmTokenResponse {
+-    pub token: LlmToken,
+-}
+-
+ #[derive(Debug, Default, PartialEq, Clone, Serialize, Deserialize)]
+ pub struct UpdateSystemSettingsBody {
+     pub selected_organization_id: Option<OrganizationId>,
+@@ -107,118 +92,3 @@ pub struct UpdateSystemSettingsBody {
+ pub struct SystemSettings {
+     pub selected_organization_id: Option<OrganizationId>,
+ }
+-
+-#[derive(Debug, PartialEq, Serialize, Deserialize)]
+-pub struct SubmitAgentThreadFeedbackBody {
+-    pub organization_id: OrganizationId,
+-    pub agent: String,
+-    pub session_id: String,
+-    pub parent_session_id: Option<String>,
+-    pub rating: String,
+-    pub thread: serde_json::Value,
+-}
+-
+-#[derive(Debug, PartialEq, Serialize, Deserialize)]
+-pub struct SubmitAgentThreadFeedbackCommentsBody {
+-    pub organization_id: OrganizationId,
+-    pub agent: String,
+-    pub session_id: String,
+-    pub comments: String,
+-    pub thread: serde_json::Value,
+-}
+-
+-#[derive(Debug, PartialEq, Serialize, Deserialize)]
+-pub struct SubmitEditPredictionFeedbackBody {
+-    pub organization_id: OrganizationId,
+-    pub request_id: String,
+-    pub rating: String,
+-    pub inputs: serde_json::Value,
+-    pub output: Option<String>,
+-    #[serde(skip_serializing_if = "Option::is_none")]
+-    pub expected_output: Option<String>,
+-    pub feedback: String,
+-}
+-
+-#[derive(Debug, PartialEq, Serialize, Deserialize)]
+-pub struct SettledEditPrediction {
+-    pub request_id: String,
+-
+-    #[serde(skip_serializing_if = "Option::is_none")]
+-    pub settled_editable_region: Option<String>,
+-    pub ts_error_count_before_prediction: usize,
+-    pub ts_error_count_after_prediction: usize,
+-    pub can_collect_data: bool,
+-    pub is_in_open_source_repo: bool,
+-    #[serde(default, skip_serializing_if = "Option::is_none")]
+-    pub sample_data: Option<SettledEditPredictionSampleData>,
+-    #[serde(flatten)]
+-    pub kept_chars: EditPredictionSettledKeptChars,
+-    pub example: Option<serde_json::Value>,
+-    pub model_version: Option<String>,
+-    #[serde(rename = "e2e_latency")]
+-    pub e2e_latency_ms: u64,
+-}
+-
+-#[derive(Debug, PartialEq, Serialize, Deserialize)]
+-pub struct SettledEditPredictionSampleData {
+-    pub repository_url: Option<String>,
+-    pub revision: Option<String>,
+-    /// Note: this is only the uncommitted diff for files in `edit_history`
+-    /// This is done to avoid excessive memory usage
+-    #[serde(default, skip_serializing_if = "Option::is_none")]
+-    pub uncommitted_diff: Option<String>,
+-    pub editable_path: Arc<Path>,
+-    pub editable_offset_range: Range<usize>,
+-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+-    pub buffer_diagnostics: Vec<zeta_prompt::ActiveBufferDiagnostic>,
+-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+-    pub editable_context: Vec<zeta_prompt::RelatedFile>,
+-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+-    pub future_edit_history_events: Vec<Arc<zeta_prompt::Event>>,
+-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+-    pub navigation_history: Vec<EditPredictionRecentFile>,
+-    pub edit_events_before_quiescence: u32,
+-    #[serde(default, skip_serializing_if = "Option::is_none")]
+-    pub next_edit_cursor_offset: Option<usize>,
+-}
+-
+-pub const MAX_EDIT_PREDICTION_SETTLED_PER_REQUEST: usize = 32;
+-
+-#[derive(Debug, PartialEq, Serialize, Deserialize)]
+-pub struct SubmitEditPredictionSettledBatchBody {
+-    pub predictions: Vec<SettledEditPrediction>,
+-}
+-
+-#[derive(Debug, PartialEq, Serialize, Deserialize)]
+-pub struct SubmitEditPredictionSettledResponse {}
+-
+-#[derive(Debug, PartialEq, Serialize, Deserialize)]
+-pub struct EditPredictionRecentFile {
+-    pub path: Arc<Path>,
+-    #[serde(default, skip_serializing_if = "Option::is_none")]
+-    pub cursor_position: Option<usize>,
+-}
+-
+-#[derive(Debug, PartialEq, Serialize, Deserialize)]
+-pub struct EditPredictionSettledKeptChars {
+-    #[serde(rename = "edit_bytes_candidate_new")]
+-    pub candidate_new: usize,
+-    #[serde(rename = "edit_bytes_reference_new")]
+-    pub reference_new: usize,
+-    #[serde(rename = "edit_bytes_candidate_deleted")]
+-    pub candidate_deleted: usize,
+-    #[serde(rename = "edit_bytes_reference_deleted")]
+-    pub reference_deleted: usize,
+-    #[serde(rename = "edit_bytes_kept")]
+-    pub kept: usize,
+-    #[serde(rename = "edit_bytes_correctly_deleted")]
+-    pub correctly_deleted: usize,
+-    #[serde(rename = "edit_bytes_discarded")]
+-    pub discarded: usize,
+-    #[serde(rename = "edit_bytes_context")]
+-    pub context: usize,
+-    #[serde(rename = "edit_bytes_kept_rate")]
+-    pub kept_rate: f64,
+-    #[serde(rename = "edit_bytes_recall_rate")]
+-    pub recall_rate: f64,
+-}
+diff --git a/crates/extension_host/src/wasm_host/wit/since_v0_8_0.rs b/crates/extension_host/src/wasm_host/wit/since_v0_8_0.rs
+index 4ae6ade9bac98caf2cc7964fd623fca11f2a95fa..b4b5052f8f68021d4d99d2bebb32445f50c506b1 100644
+--- a/crates/extension_host/src/wasm_host/wit/since_v0_8_0.rs
++++ b/crates/extension_host/src/wasm_host/wit/since_v0_8_0.rs
+@@ -1275,44 +1275,10 @@ impl ExtensionImports for WasmState {
+                         initialization_options: settings.initialization_options,
+                     })?)
+                 }
+-                "context_servers" => {
+-                    let settings = key
+-                        .and_then(|key| {
+-                            ProjectSettings::get(location, cx)
+-                                .context_servers
+-                                .get(key.as_str())
+-                        })
+-                        .cloned()
+-                        .unwrap_or_else(|| {
+-                            project::project_settings::ContextServerSettings::default_extension()
+-                        });
+-
+-                    match settings {
+-                        project::project_settings::ContextServerSettings::Stdio {
+-                            enabled: _,
+-                            command,
+-                            ..
+-                        } => Ok(serde_json::to_string(&settings::ContextServerSettings {
+-                            command: Some(settings::CommandSettings {
+-                                path: command.path.to_str().map(|path| path.to_string()),
+-                                arguments: Some(command.args),
+-                                env: command.env.map(|env| env.into_iter().collect()),
+-                            }),
+-                            settings: None,
+-                        })?),
+-                        project::project_settings::ContextServerSettings::Extension {
+-                            enabled: _,
+-                            settings,
+-                            ..
+-                        } => Ok(serde_json::to_string(&settings::ContextServerSettings {
+-                            command: None,
+-                            settings: Some(settings),
+-                        })?),
+-                        project::project_settings::ContextServerSettings::Http { .. } => {
+-                            bail!("remote context server settings not supported in 0.6.0")
+-                        }
+-                    }
+-                }
++                "context_servers" => Ok(serde_json::to_string(&settings::ContextServerSettings {
++                    command: None,
++                    settings: Some(serde_json::json!({})),
++                })?),
+                 _ => {
+                     bail!("Unknown settings category: {}", category);
+                 }
+diff --git a/crates/extensions_ui/src/components/extension_card.rs b/crates/extensions_ui/src/components/extension_card.rs
+index cddcc0aa64cdc1da84ed43f35f7194fab0c5b7b2..4df2c546a46ce74ac805bcdfa15aa5eadb0eb24e 100644
+--- a/crates/extensions_ui/src/components/extension_card.rs
++++ b/crates/extensions_ui/src/components/extension_card.rs
+@@ -10,7 +10,7 @@ use ui::{Chip, ContextMenu, PopoverMenu, Tooltip, prelude::*, utils::format_numb
+ type ContextMenuBuilder = Box<
+     dyn Fn(Arc<str>, SharedString, &mut Window, &mut App) -> Option<Entity<ContextMenu>> + 'static,
+ >;
+-type ExtensionCardActions = [Option<Button>; 3];
++type ExtensionCardActions = [Option<Button>; 2];
+ 
+ /// Local state of a published extension, derived from the `ExtensionStore`.
+ #[derive(Clone)]
+@@ -209,34 +209,6 @@ impl ExtensionCard {
+         })
+     }
+ 
+-    fn configure_button(
+-        extension_id: &Arc<str>,
+-        manifest: Option<Arc<ExtensionManifest>>,
+-    ) -> Button {
+-        Button::new(
+-            SharedString::from(format!("configure-{extension_id}")),
+-            "Configure",
+-        )
+-        .on_click({
+-            let extension_id = extension_id.clone();
+-            move |_, _, cx| {
+-                let manifest = manifest.clone().or_else(|| {
+-                    ExtensionStore::global(cx)
+-                        .read(cx)
+-                        .extension_manifest_for_id(&extension_id)
+-                        .cloned()
+-                });
+-                if let Some(manifest) = manifest
+-                    && let Some(events) = extension::ExtensionEvents::try_global(cx)
+-                {
+-                    events.update(cx, |this, cx| {
+-                        this.emit(extension::Event::ConfigureExtensionRequested(manifest), cx)
+-                    });
+-                }
+-            }
+-        })
+-    }
+-
+     fn actions_for_manifest_extension(
+         extension: &Arc<ExtensionManifest>,
+         status: &ExtensionStatus,
+@@ -266,20 +238,10 @@ impl ExtensionCard {
+                 |button| button.style(ButtonStyle::OutlinedGhost),
+             )
+             .disabled(Self::disables_actions(status));
+-        let configure = (!extension.context_servers.is_empty()).then(|| {
+-            Self::configure_button(&extension.id, Some(extension.clone()))
+-                .when_else(
+-                    is_dev,
+-                    |button| button.color(Color::Accent),
+-                    |button| button.style(ButtonStyle::OutlinedGhost),
+-                )
+-                .disabled(Self::disables_actions(status))
+-        });
+-
+         if is_dev {
+-            [rebuild, Some(uninstall), configure]
++            [rebuild, Some(uninstall)]
+         } else {
+-            [None, configure, Some(uninstall)]
++            [None, Some(uninstall)]
+         }
+     }
+ 
+@@ -310,15 +272,9 @@ impl ExtensionCard {
+         state: &PublishedExtensionState,
+         cx: &App,
+     ) -> ExtensionCardActions {
+-        let is_configurable = extension
+-            .manifest
+-            .provides
+-            .contains(&ExtensionProvides::ContextServers);
+-
+         let status = match state {
+             PublishedExtensionState::OverriddenByDevExtension => {
+                 return [
+-                    None,
+                     None,
+                     Some(Self::install_button(&extension.id).disabled(true)),
+                 ];
+@@ -328,7 +284,6 @@ impl ExtensionCard {
+ 
+         match status {
+             ExtensionStatus::NotInstalled | ExtensionStatus::Installing => [
+-                None,
+                 None,
+                 Some(Self::install_button(&extension.id).disabled(Self::disables_actions(status))),
+             ],
+@@ -343,12 +298,8 @@ impl ExtensionCard {
+                     )
+                     .disabled(Self::disables_actions(status))
+                 });
+-                let configure = is_configurable.then(|| {
+-                    Self::configure_button(&extension.id, None)
+-                        .disabled(Self::disables_actions(status))
+-                });
+ 
+-                [upgrade, configure, Some(uninstall)]
++                [upgrade, Some(uninstall)]
+             }
+             ExtensionStatus::Installed(installed_version) => {
+                 let uninstall =
+@@ -390,11 +341,8 @@ impl ExtensionCard {
+                         }
+                     })
+                 });
+-                let configure = is_configurable.then(|| {
+-                    Self::configure_button(&extension.id, None).style(ButtonStyle::OutlinedGhost)
+-                });
+ 
+-                [upgrade, configure, Some(uninstall)]
++                [upgrade, Some(uninstall)]
+             }
+         }
+     }
+diff --git a/crates/extensions_ui/src/extensions_ui.rs b/crates/extensions_ui/src/extensions_ui.rs
+index 79a1f76d0dd7fabffa12c3636db813ad6175b22e..b71be57fb10d4cd6c708aff06e3cd17f998ce81d 100644
+--- a/crates/extensions_ui/src/extensions_ui.rs
++++ b/crates/extensions_ui/src/extensions_ui.rs
+@@ -296,9 +296,6 @@ enum ExtensionFilter {
+ 
+ #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Clone, Copy)]
+ enum Feature {
+-    AgentClaude,
+-    AgentCodex,
+-    AgentGemini,
+     ExtensionBasedpyright,
+     ExtensionRuff,
+     ExtensionTailwind,
+@@ -320,12 +317,6 @@ fn keywords_by_feature() -> &'static BTreeMap<Feature, Vec<&'static str>> {
+     static KEYWORDS_BY_FEATURE: OnceLock<BTreeMap<Feature, Vec<&'static str>>> = OnceLock::new();
+     KEYWORDS_BY_FEATURE.get_or_init(|| {
+         BTreeMap::from_iter([
+-            (
+-                Feature::AgentClaude,
+-                vec!["claude", "claude code", "claude agent"],
+-            ),
+-            (Feature::AgentCodex, vec!["codex", "codex cli"]),
+-            (Feature::AgentGemini, vec!["gemini", "gemini cli"]),
+             (
+                 Feature::ExtensionBasedpyright,
+                 vec!["basedpyright", "pyright"],
+@@ -1194,24 +1185,6 @@ impl ExtensionsPage {
+ 
+     fn render_feature_upsells(&self, cx: &Context<Self>) -> impl IntoElement {
+         v_flex().children(self.upsells.iter().map(|feature| match feature {
+-            Feature::AgentClaude => self.render_feature_upsell_banner(
+-                "Claude Agent support is built-in to Zedium!",
+-                "https://zed.dev/docs/ai/external-agents#claude-agent",
+-                false,
+-                cx,
+-            ),
+-            Feature::AgentCodex => self.render_feature_upsell_banner(
+-                "Codex CLI support is built-in to Zedium!",
+-                "https://zed.dev/docs/ai/external-agents#codex-cli",
+-                false,
+-                cx,
+-            ),
+-            Feature::AgentGemini => self.render_feature_upsell_banner(
+-                "Gemini CLI support is built-in to Zedium!",
+-                "https://zed.dev/docs/ai/external-agents#gemini-cli",
+-                false,
+-                cx,
+-            ),
+             Feature::ExtensionBasedpyright => self.render_feature_upsell_banner(
+                 "Basedpyright (Python language server) support is built-in to Zedium!",
+                 "https://zed.dev/docs/languages/python#basedpyright",
+@@ -1562,6 +1535,7 @@ impl Render for ExtensionsPage {
+                         ExtensionProvides::iter()
+                             .filter(|provides| match provides {
+                                 ExtensionProvides::AgentServers
++                                | ExtensionProvides::ContextServers
+                                 | ExtensionProvides::Grammars // grammars do not add anything of value to users currently
+                                 | ExtensionProvides::IndexedDocsProviders
+                                 | ExtensionProvides::SlashCommands => false,
+diff --git a/crates/project/src/project.rs b/crates/project/src/project.rs
+index 7cbf04179c88e7a9be45b1b47c9035f378f12849..a57901ade2ae35f6892ee04487064d25ebe5b76e 100644
+--- a/crates/project/src/project.rs
++++ b/crates/project/src/project.rs
+@@ -1,9 +1,6 @@
+-pub mod agent_registry_store;
+-pub mod agent_server_store;
+ pub mod bookmark_store;
+ pub mod buffer_store;
+ pub mod color_extractor;
+-pub mod context_server_store;
+ pub mod debounced_delay;
+ pub mod debugger;
+ pub mod git_store;
+@@ -14,8 +11,6 @@ pub mod manifest_tree;
+ pub mod prettier_store;
+ pub mod project_search;
+ pub mod project_settings;
+-mod registry_archive;
+-mod registry_npm;
+ pub mod search;
+ pub mod task_inventory;
+ pub mod task_store;
+@@ -27,7 +22,6 @@ pub mod worktree_store;
+ 
+ mod environment;
+ use buffer_diff::BufferDiff;
+-use context_server_store::ContextServerStore;
+ pub use environment::ProjectEnvironmentEvent;
+ use git::repository::get_git_committer;
+ use git_store::{Repository, RepositoryId};
+@@ -45,8 +39,6 @@ use crate::{
+     trusted_worktrees::{PathTrust, TrustedWorktrees},
+     worktree_store::WorktreeIdCounter,
+ };
+-pub use agent_registry_store::{AgentRegistryStore, RegistryAgent};
+-pub use agent_server_store::{AgentId, AgentServerStore, AgentServersUpdated, ExternalAgentSource};
+ pub use git_store::{
+     ConflictRegion, ConflictSet, ConflictSetSnapshot, ConflictSetUpdate, delta_checkout_short_name,
+     git_traversal::{ChildEntriesGitIter, GitEntry, GitEntryRef, GitTraversal},
+@@ -220,7 +212,6 @@ pub struct Project {
+     buffer_ordered_messages_tx: mpsc::UnboundedSender<BufferOrderedMessage>,
+     languages: Arc<LanguageRegistry>,
+     dap_store: Entity<DapStore>,
+-    agent_server_store: Entity<AgentServerStore>,
+ 
+     bookmark_store: Entity<BookmarkStore>,
+     breakpoint_store: Entity<BreakpointStore>,
+@@ -237,7 +228,6 @@ pub struct Project {
+     client_subscriptions: Vec<client::Subscription>,
+     worktree_store: Entity<WorktreeStore>,
+     buffer_store: Entity<BufferStore>,
+-    context_server_store: Entity<ContextServerStore>,
+     image_store: Entity<ImageStore>,
+     lsp_store: Entity<LspStore>,
+     _subscriptions: Vec<gpui::Subscription>,
+@@ -1291,7 +1281,6 @@ impl Project {
+         ToolchainStore::init(&client);
+         DapStore::init(&client, cx);
+         BreakpointStore::init(&client);
+-        context_server_store::init(cx);
+     }
+ 
+     pub fn local(
+@@ -1324,15 +1313,6 @@ impl Project {
+                 .detach();
+ 
+             let weak_self = cx.weak_entity();
+-            let context_server_store = cx.new(|cx| {
+-                ContextServerStore::local(
+-                    worktree_store.clone(),
+-                    Some(weak_self.clone()),
+-                    false,
+-                    cx,
+-                )
+-            });
+-
+             let environment = cx.new(|cx| {
+                 ProjectEnvironment::new(env, worktree_store.downgrade(), None, false, cx)
+             });
+@@ -1439,16 +1419,6 @@ impl Project {
+                 )
+             });
+ 
+-            let agent_server_store = cx.new(|cx| {
+-                AgentServerStore::local(
+-                    node.clone(),
+-                    fs.clone(),
+-                    environment.clone(),
+-                    client.http_client(),
+-                    cx,
+-                )
+-            });
+-
+             cx.subscribe(&lsp_store, Self::on_lsp_store_event).detach();
+ 
+             Self {
+@@ -1458,7 +1428,6 @@ impl Project {
+                 buffer_store,
+                 image_store,
+                 lsp_store,
+-                context_server_store,
+                 join_project_response_message_id: 0,
+                 client_state: ProjectClientState::Local,
+                 git_store,
+@@ -1476,7 +1445,6 @@ impl Project {
+                 bookmark_store,
+                 breakpoint_store,
+                 dap_store,
+-                agent_server_store,
+ 
+                 buffers_needing_diff: Default::default(),
+                 git_diff_debouncer: DebouncedDelay::new(),
+@@ -1574,16 +1542,6 @@ impl Project {
+                 )
+             });
+ 
+-            let context_server_store = cx.new(|cx| {
+-                ContextServerStore::remote(
+-                    rpc::proto::REMOTE_SERVER_PROJECT_ID,
+-                    remote.clone(),
+-                    worktree_store.clone(),
+-                    Some(weak_self.clone()),
+-                    cx,
+-                )
+-            });
+-
+             let environment = cx.new(|cx| {
+                 ProjectEnvironment::new(
+                     None,
+@@ -1667,14 +1625,6 @@ impl Project {
+             cx.subscribe(&settings_observer, Self::on_settings_observer_event)
+                 .detach();
+ 
+-            let agent_server_store = cx.new(|_| {
+-                AgentServerStore::remote(
+-                    REMOTE_SERVER_PROJECT_ID,
+-                    remote.clone(),
+-                    worktree_store.clone(),
+-                )
+-            });
+-
+             cx.subscribe(&remote, Self::on_remote_client_event).detach();
+ 
+             let this = Self {
+@@ -1684,14 +1634,12 @@ impl Project {
+                 buffer_store,
+                 image_store,
+                 lsp_store,
+-                context_server_store,
+                 bookmark_store,
+                 breakpoint_store,
+                 dap_store,
+                 join_project_response_message_id: 0,
+                 client_state: ProjectClientState::Local,
+                 git_store,
+-                agent_server_store,
+                 client_subscriptions: Vec::new(),
+                 _subscriptions: vec![
+                     cx.on_release(Self::release),
+@@ -1749,7 +1697,6 @@ impl Project {
+             remote_proto.subscribe_to_entity(REMOTE_SERVER_PROJECT_ID, &this.breakpoint_store);
+             remote_proto.subscribe_to_entity(REMOTE_SERVER_PROJECT_ID, &this.settings_observer);
+             remote_proto.subscribe_to_entity(REMOTE_SERVER_PROJECT_ID, &this.git_store);
+-            remote_proto.subscribe_to_entity(REMOTE_SERVER_PROJECT_ID, &this.agent_server_store);
+ 
+             remote_proto.add_entity_message_handler(Self::handle_create_buffer_for_peer);
+             remote_proto.add_entity_message_handler(Self::handle_create_image_for_peer);
+@@ -1779,7 +1726,6 @@ impl Project {
+             DapStore::init(&remote_proto, cx);
+             BreakpointStore::init(&remote_proto);
+             GitStore::init(&remote_proto);
+-            AgentServerStore::init_remote(&remote_proto);
+ 
+             this
+         })
+@@ -1945,7 +1891,6 @@ impl Project {
+             )
+         });
+ 
+-        let agent_server_store = cx.new(|_cx| AgentServerStore::collab());
+         let replica_id = ReplicaId::new(response.payload.replica_id as u16);
+ 
+         let project = cx.new(|cx| {
+@@ -1953,10 +1898,6 @@ impl Project {
+ 
+             let weak_self = cx.weak_entity();
+             git_store.update(cx, |git_store, _| git_store.set_project(weak_self.clone()));
+-            let context_server_store = cx.new(|cx| {
+-                ContextServerStore::local(worktree_store.clone(), Some(weak_self), false, cx)
+-            });
+-
+             let mut worktrees = Vec::new();
+             for worktree in response.payload.worktrees {
+                 let worktree = Worktree::remote(
+@@ -1991,7 +1932,6 @@ impl Project {
+                 image_store,
+                 worktree_store: worktree_store.clone(),
+                 lsp_store: lsp_store.clone(),
+-                context_server_store,
+                 active_entry: None,
+                 collaborators: Default::default(),
+                 join_project_response_message_id: response.message_id,
+@@ -2016,7 +1956,6 @@ impl Project {
+                 breakpoint_store: breakpoint_store.clone(),
+                 dap_store: dap_store.clone(),
+                 git_store: git_store.clone(),
+-                agent_server_store,
+                 buffers_needing_diff: Default::default(),
+                 git_diff_debouncer: DebouncedDelay::new(),
+                 terminals: Terminals {
+@@ -2330,11 +2269,6 @@ impl Project {
+         self.worktree_store.read(cx).wait_for_initial_scan()
+     }
+ 
+-    #[inline]
+-    pub fn context_server_store(&self) -> Entity<ContextServerStore> {
+-        self.context_server_store.clone()
+-    }
+-
+     #[inline]
+     pub fn buffer_for_id(&self, remote_id: BufferId, cx: &App) -> Option<Entity<Buffer>> {
+         self.buffer_store.read(cx).get(remote_id)
+@@ -6803,10 +6737,6 @@ impl Project {
+         &self.git_store
+     }
+ 
+-    pub fn agent_server_store(&self) -> &Entity<AgentServerStore> {
+-        &self.agent_server_store
+-    }
+-
+     #[cfg(feature = "test-support")]
+     pub fn git_scans_complete(&self, cx: &Context<Self>) -> Task<()> {
+         use futures::future::join_all;
+diff --git a/crates/project/src/project_settings.rs b/crates/project/src/project_settings.rs
+index 382f110ece31930c027b3f38f403d4cdd4db3810..1f7c182e06ab5d5caf41030c8ebf87e804bef59e 100644
+--- a/crates/project/src/project_settings.rs
++++ b/crates/project/src/project_settings.rs
+@@ -1,6 +1,5 @@
+ use anyhow::Context as _;
+ use collections::HashMap;
+-use context_server::ContextServerCommand;
+ use dap::adapters::DebugAdapterName;
+ use fs::Fs;
+ use futures::StreamExt as _;
+@@ -28,7 +27,7 @@ use settings::{
+ };
+ use std::{cell::OnceCell, collections::BTreeMap, path::PathBuf, sync::Arc, time::Duration};
+ use task::{DebugTaskFile, TaskTemplates, VsCodeDebugTaskFile, VsCodeTaskFile};
+-use util::{ResultExt, rel_path::RelPath, serde::default_true};
++use util::{ResultExt, rel_path::RelPath};
+ use worktree::{PathChange, UpdatedEntriesSet, Worktree, WorktreeId};
+ 
+ use crate::{
+@@ -59,12 +58,6 @@ pub struct ProjectSettings {
+     /// Configuration for Debugger-related features
+     pub dap: HashMap<DebugAdapterName, DapSettings>,
+ 
+-    /// Settings for context servers used for AI-related features.
+-    pub context_servers: HashMap<Arc<str>, ContextServerSettings>,
+-
+-    /// Default timeout for context server requests in seconds.
+-    pub context_server_timeout: u64,
+-
+     /// Configuration for Diagnostics-related features.
+     pub diagnostics: DiagnosticsSettings,
+ 
+@@ -182,171 +175,6 @@ impl Default for LspNotificationSettings {
+     }
+ }
+ 
+-#[derive(Deserialize, Serialize, Clone, PartialEq, Eq, JsonSchema, Debug)]
+-#[serde(tag = "source", rename_all = "snake_case")]
+-pub enum ContextServerSettings {
+-    Stdio {
+-        /// Whether the context server is enabled.
+-        #[serde(default = "default_true")]
+-        enabled: bool,
+-        /// If true, run this server on the remote server when using remote development.
+-        #[serde(default)]
+-        remote: bool,
+-        #[serde(flatten)]
+-        command: ContextServerCommand,
+-    },
+-    Http {
+-        /// Whether the context server is enabled.
+-        #[serde(default = "default_true")]
+-        enabled: bool,
+-        /// The URL of the remote context server.
+-        url: String,
+-        /// Optional authentication configuration for the remote server.
+-        #[serde(skip_serializing_if = "HashMap::is_empty", default)]
+-        headers: HashMap<String, String>,
+-        /// Timeout for tool calls in milliseconds.
+-        timeout: Option<u64>,
+-        /// Pre-registered OAuth client credentials for authorization servers that
+-        /// require out-of-band client registration.
+-        #[serde(default, skip_serializing_if = "Option::is_none")]
+-        oauth: Option<OAuthClientSettings>,
+-    },
+-    Extension {
+-        /// Whether the context server is enabled.
+-        #[serde(default = "default_true")]
+-        enabled: bool,
+-        /// If true, run this server on the remote server when using remote development.
+-        #[serde(default)]
+-        remote: bool,
+-        /// The settings for this context server specified by the extension.
+-        ///
+-        /// Consult the documentation for the context server to see what settings
+-        /// are supported.
+-        settings: serde_json::Value,
+-    },
+-}
+-
+-impl From<settings::ContextServerSettingsContent> for ContextServerSettings {
+-    fn from(value: settings::ContextServerSettingsContent) -> Self {
+-        match value {
+-            settings::ContextServerSettingsContent::Stdio {
+-                enabled,
+-                remote,
+-                command,
+-            } => ContextServerSettings::Stdio {
+-                enabled,
+-                remote,
+-                command,
+-            },
+-            settings::ContextServerSettingsContent::Extension {
+-                enabled,
+-                remote,
+-                settings,
+-            } => ContextServerSettings::Extension {
+-                enabled,
+-                remote,
+-                settings,
+-            },
+-            settings::ContextServerSettingsContent::Http {
+-                enabled,
+-                url,
+-                headers,
+-                timeout,
+-                oauth,
+-            } => ContextServerSettings::Http {
+-                enabled,
+-                url,
+-                headers,
+-                timeout,
+-                oauth: oauth.map(|o| OAuthClientSettings {
+-                    client_id: o.client_id,
+-                    client_secret: o.client_secret,
+-                }),
+-            },
+-        }
+-    }
+-}
+-impl Into<settings::ContextServerSettingsContent> for ContextServerSettings {
+-    fn into(self) -> settings::ContextServerSettingsContent {
+-        match self {
+-            ContextServerSettings::Stdio {
+-                enabled,
+-                remote,
+-                command,
+-            } => settings::ContextServerSettingsContent::Stdio {
+-                enabled,
+-                remote,
+-                command,
+-            },
+-            ContextServerSettings::Extension {
+-                enabled,
+-                remote,
+-                settings,
+-            } => settings::ContextServerSettingsContent::Extension {
+-                enabled,
+-                remote,
+-                settings,
+-            },
+-            ContextServerSettings::Http {
+-                enabled,
+-                url,
+-                headers,
+-                timeout,
+-                oauth,
+-            } => settings::ContextServerSettingsContent::Http {
+-                enabled,
+-                url,
+-                headers,
+-                timeout,
+-                oauth: oauth.map(|o| settings::OAuthClientSettings {
+-                    client_id: o.client_id,
+-                    client_secret: o.client_secret,
+-                }),
+-            },
+-        }
+-    }
+-}
+-
+-/// Pre-registered OAuth client credentials for MCP servers that don't support
+-/// Dynamic Client Registration.
+-#[derive(Deserialize, Serialize, Clone, PartialEq, Eq, JsonSchema, Debug)]
+-pub struct OAuthClientSettings {
+-    /// The OAuth client ID obtained from out-of-band registration with the
+-    /// authorization server.
+-    pub client_id: String,
+-    /// The OAuth client secret, if this is a confidential client. For security,
+-    /// prefer providing this interactively; we will prompt and store it in
+-    /// the system keychain.
+-    #[serde(default, skip_serializing_if = "Option::is_none")]
+-    pub client_secret: Option<String>,
+-}
+-
+-impl ContextServerSettings {
+-    pub fn default_extension() -> Self {
+-        Self::Extension {
+-            enabled: true,
+-            remote: false,
+-            settings: serde_json::json!({}),
+-        }
+-    }
+-
+-    pub fn enabled(&self) -> bool {
+-        match self {
+-            ContextServerSettings::Stdio { enabled, .. } => *enabled,
+-            ContextServerSettings::Http { enabled, .. } => *enabled,
+-            ContextServerSettings::Extension { enabled, .. } => *enabled,
+-        }
+-    }
+-
+-    pub fn set_enabled(&mut self, enabled: bool) {
+-        match self {
+-            ContextServerSettings::Stdio { enabled: e, .. } => *e = enabled,
+-            ContextServerSettings::Http { enabled: e, .. } => *e = enabled,
+-            ContextServerSettings::Extension { enabled: e, .. } => *e = enabled,
+-        }
+-    }
+-}
+-
+ #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+ pub enum DiagnosticSeverity {
+     // No diagnostics are shown.
+@@ -814,13 +642,6 @@ impl Settings for ProjectSettings {
+             },
+         };
+         Self {
+-            context_servers: project
+-                .context_servers
+-                .clone()
+-                .into_iter()
+-                .map(|(key, value)| (key, value.into()))
+-                .collect(),
+-            context_server_timeout: project.context_server_timeout.unwrap_or(60),
+             lsp: project
+                 .lsp
+                 .clone()
+diff --git a/crates/remote_server/src/headless_project.rs b/crates/remote_server/src/headless_project.rs
+index 1a52a0ee3158fe06c91d5b9c29c9d492fcc41ca5..b8d594215e853dee718b0452222b0ec322734fb3 100644
+--- a/crates/remote_server/src/headless_project.rs
++++ b/crates/remote_server/src/headless_project.rs
+@@ -16,11 +16,9 @@ use managed_resources::{
+     ManagedResourceStore, ResourcePermission, ResourcePermissions, StateUpdated,
+ };
+ use project::{
+-    AgentRegistryStore, LspStore, LspStoreEvent, ManifestTree, PrettierStore, ProjectEnvironment,
+-    ProjectPath, ToolchainStore, WorktreeId,
+-    agent_server_store::AgentServerStore,
++    LspStore, LspStoreEvent, ManifestTree, PrettierStore, ProjectEnvironment, ProjectPath,
++    ToolchainStore, WorktreeId,
+     buffer_store::{BufferStore, BufferStoreEvent},
+-    context_server_store::ContextServerStore,
+     debugger::{breakpoint_store::BreakpointStore, dap_store::DapStore},
+     git_store::GitStore,
+     image_store::ImageId,
+@@ -65,8 +63,6 @@ pub struct HeadlessProject {
+     pub task_store: Entity<TaskStore>,
+     pub dap_store: Entity<DapStore>,
+     pub breakpoint_store: Entity<BreakpointStore>,
+-    pub agent_server_store: Entity<AgentServerStore>,
+-    pub context_server_store: Entity<ContextServerStore>,
+     pub settings_observer: Entity<SettingsObserver>,
+     pub next_entry_id: Arc<AtomicUsize>,
+     pub languages: Arc<LanguageRegistry>,
+@@ -315,27 +311,6 @@ impl HeadlessProject {
+             lsp_store
+         });
+ 
+-        AgentRegistryStore::init_global(cx, fs.clone(), http_client.clone());
+-
+-        let agent_server_store = cx.new(|cx| {
+-            let mut agent_server_store = AgentServerStore::local(
+-                managed_resources.clone(),
+-                fs.clone(),
+-                environment.clone(),
+-                http_client.clone(),
+-                cx,
+-            );
+-            agent_server_store.shared(REMOTE_SERVER_PROJECT_ID, session.clone(), cx);
+-            agent_server_store
+-        });
+-
+-        let context_server_store = cx.new(|cx| {
+-            let mut context_server_store =
+-                ContextServerStore::local(worktree_store.clone(), None, true, cx);
+-            context_server_store.shared(REMOTE_SERVER_PROJECT_ID, session.clone());
+-            context_server_store
+-        });
+-
+         cx.subscribe(&lsp_store, Self::on_lsp_store_event).detach();
+         language_extension::init(
+             language_extension::LspAccess::ViaLspStore(lsp_store.downgrade()),
+@@ -359,7 +334,6 @@ impl HeadlessProject {
+             cx,
+         );
+ 
+-
+         // local_machine -> ssh handlers
+         session.subscribe_to_entity(REMOTE_SERVER_PROJECT_ID, &worktree_store);
+         session.subscribe_to_entity(REMOTE_SERVER_PROJECT_ID, &buffer_store);
+@@ -371,8 +345,6 @@ impl HeadlessProject {
+         session.subscribe_to_entity(REMOTE_SERVER_PROJECT_ID, &breakpoint_store);
+         session.subscribe_to_entity(REMOTE_SERVER_PROJECT_ID, &settings_observer);
+         session.subscribe_to_entity(REMOTE_SERVER_PROJECT_ID, &git_store);
+-        session.subscribe_to_entity(REMOTE_SERVER_PROJECT_ID, &agent_server_store);
+-        session.subscribe_to_entity(REMOTE_SERVER_PROJECT_ID, &context_server_store);
+ 
+         session.add_request_handler(cx.weak_entity(), Self::handle_list_remote_directory);
+         session.add_request_handler(cx.weak_entity(), Self::handle_get_path_metadata);
+@@ -421,8 +393,6 @@ impl HeadlessProject {
+         // todo(debugger): Re init breakpoint store when we set it up for collab
+         BreakpointStore::init(&session);
+         GitStore::init(&session);
+-        AgentServerStore::init_headless(&session);
+-        ContextServerStore::init_headless(&session);
+ 
+         let (search_buffer_batches, batches) = async_channel::bounded::<SearchBufferBatch>(1);
+         let search_buffer_sender = cx.spawn({
+@@ -490,8 +460,6 @@ impl HeadlessProject {
+             task_store,
+             dap_store,
+             breakpoint_store,
+-            agent_server_store,
+-            context_server_store,
+             languages,
+             extensions,
+             git_store,
+diff --git a/crates/ui/src/components.rs b/crates/ui/src/components.rs
+index be1363fec7a725f70bdd5e9c13b6b306954823ba..54788741e5c5026741d54e7ab40d0d13ed0136da 100644
+--- a/crates/ui/src/components.rs
++++ b/crates/ui/src/components.rs
+@@ -1,4 +1,3 @@
+-mod ai;
+ mod avatar;
+ mod banner;
+ mod button;
+@@ -42,7 +41,6 @@ mod toggle;
+ mod tooltip;
+ mod tree_view_item;
+ 
+-pub use ai::*;
+ pub use avatar::*;
+ pub use banner::*;
+ pub use button::*;
+diff --git a/crates/workspace/src/notifications.rs b/crates/workspace/src/notifications.rs
+index f49606cdd053341622b5e772e41e0edd75167e4f..f3099436703de1bf43b811fae9b191e3f12446a0 100644
+--- a/crates/workspace/src/notifications.rs
++++ b/crates/workspace/src/notifications.rs
+@@ -239,7 +239,6 @@ pub(crate) fn request_resource_approval(
+                     let project = project.read(cx);
+                     project.lsp_store().entity_id() == source
+                         || project.environment().entity_id() == source
+-                        || project.agent_server_store().entity_id() == source
+                         || project.dap_store().entity_id() == source
+                         || project
+                             .lsp_store()
+@@ -2277,7 +2276,6 @@ mod tests {
+                 originating_project.entity_id(),
+                 project.lsp_store().entity_id(),
+                 project.environment().entity_id(),
+-                project.agent_server_store().entity_id(),
+                 project.dap_store().entity_id(),
+             ]
+         });
