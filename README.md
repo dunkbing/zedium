@@ -1,6 +1,6 @@
 # zedium
 
-[Zed](https://github.com/zed-industries/zed) without telemetry, AI and collaboration. Like VSCodium, this repo holds no fork: only scripts and patches applied to a pinned Zed release.
+[Zed](https://github.com/zed-industries/zed) without telemetry, AI and collaboration.
 
 ## Build
 
