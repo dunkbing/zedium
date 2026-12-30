@@ -22,8 +22,6 @@ The app is `target/release/zedium`.
 
 Edit and commit in `zed/`, then run `./export.sh` to update `patches/`. To drop whole crates or files, add them to `remove.txt`.
 
-To release, push a tag named after the Zed version, then publish the draft it creates. macOS: see [docs/macos.md](docs/macos.md).
-
 To move to a new Zed release, change `upstream.conf` and run `./prepare.sh` again.
 
 ## License
