@@ -1,16 +1,16 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: "binh.buidang" <dangbinh4869@gmail.com>
-Date: Wed, 30 Dec 2026 10:46:47 +0000
+Date: Wed, 30 Dec 2026 10:56:37 +0000
 Subject: [PATCH] drop removed features from the app
 
 ---
  crates/zed/Cargo.toml                  |  30 +-
- crates/zed/src/main.rs                 | 409 +------------------
+ crates/zed/src/main.rs                 | 410 +------------------
  crates/zed/src/zed.rs                  | 531 +------------------------
- crates/zed/src/zed/app_menus.rs        |  35 +-
+ crates/zed/src/zed/app_menus.rs        |  34 +-
  crates/zed/src/zed/open_listener.rs    | 233 +----------
  crates/zed/src/zed/quick_action_bar.rs |  49 +--
- 6 files changed, 44 insertions(+), 1243 deletions(-)
+ 6 files changed, 45 insertions(+), 1242 deletions(-)
 
 diff --git a/crates/zed/Cargo.toml b/crates/zed/Cargo.toml
 index e76d4459ebd3eebe2c97884a4e482ddb8b706798..164883421f74fd13556f933df9950cb4ba24bad0 100644
@@ -82,7 +82,7 @@ index e76d4459ebd3eebe2c97884a4e482ddb8b706798..164883421f74fd13556f933df9950cb4
  itertools.workspace = true
  language = { workspace = true, features = ["test-support"] }
 diff --git a/crates/zed/src/main.rs b/crates/zed/src/main.rs
-index ce8a8e26787f294707623338dc72ca7d714ad52e..40d25334557b93b9971ef029468728055b98a0d7 100644
+index ce8a8e26787f294707623338dc72ca7d714ad52e..af67451060aad4fd15607eb81eb97e6d804993a0 100644
 --- a/crates/zed/src/main.rs
 +++ b/crates/zed/src/main.rs
 @@ -1,9 +1,6 @@
@@ -391,13 +391,14 @@ index ce8a8e26787f294707623338dc72ca7d714ad52e..40d25334557b93b9971ef02946872805
          encoding_selector::init(cx);
          language_selector::init(cx);
          line_ending_selector::init(cx);
-@@ -759,22 +609,16 @@ fn main() {
+@@ -759,22 +609,17 @@ fn main() {
          theme_selector::init(cx);
          settings_profile_selector::init(cx);
          language_tools::init(cx);
 -        call::init(app_state.client.clone(), app_state.user_store.clone(), cx);
 -        notifications::init(app_state.client.clone(), app_state.user_store.clone(), cx);
 -        collab_ui::init(&app_state, cx);
++        auto_update::init(client.clone(), cx);
 +        title_bar::init(cx);
          git_ui::init(cx);
 -        feedback::init(cx);
@@ -415,7 +416,7 @@ index ce8a8e26787f294707623338dc72ca7d714ad52e..40d25334557b93b9971ef02946872805
          which_key::init(cx);
          #[cfg(target_os = "windows")]
          etw_tracing::init(cx);
-@@ -822,18 +666,6 @@ fn main() {
+@@ -822,18 +667,6 @@ fn main() {
              }
          })
          .detach();
@@ -434,7 +435,7 @@ index ce8a8e26787f294707623338dc72ca7d714ad52e..40d25334557b93b9971ef02946872805
          let fs = app_state.fs.clone();
          load_user_themes_in_background(fs.clone(), cx);
          watch_themes(fs.clone(), cx);
-@@ -843,34 +675,10 @@ fn main() {
+@@ -843,34 +676,10 @@ fn main() {
          let menus = app_menus(cx);
          cx.set_menus(menus);
  
@@ -469,7 +470,7 @@ index ce8a8e26787f294707623338dc72ca7d714ad52e..40d25334557b93b9971ef02946872805
          let urls: Vec<_> = args
              .paths_or_urls
              .iter()
-@@ -971,7 +779,6 @@ fn main() {
+@@ -971,7 +780,6 @@ fn main() {
  
          let app_state = app_state.clone();
  
@@ -477,7 +478,7 @@ index ce8a8e26787f294707623338dc72ca7d714ad52e..40d25334557b93b9971ef02946872805
  
          cx.spawn(async move |cx| {
              let _first_window_subscription = _first_window_subscription;
-@@ -1132,8 +939,6 @@ impl RequestedPaths {
+@@ -1132,8 +940,6 @@ impl RequestedPaths {
      fn of_request(request: &OpenRequest) -> Option<Self> {
          let opens_local_paths = request.kind.is_none()
              && request.remote_connection.is_none()
@@ -486,7 +487,7 @@ index ce8a8e26787f294707623338dc72ca7d714ad52e..40d25334557b93b9971ef02946872805
              && (!request.open_paths.is_empty() || !request.diff_paths.is_empty());
          opens_local_paths.then(|| Self {
              paths: request.open_paths.clone(),
-@@ -1506,58 +1311,6 @@ fn handle_open_request(request: OpenRequest, app_state: Arc<AppState>, cx: &mut
+@@ -1506,58 +1312,6 @@ fn handle_open_request(request: OpenRequest, app_state: Arc<AppState>, cx: &mut
                  })
                  .detach_and_log_err(cx);
              }
@@ -545,7 +546,7 @@ index ce8a8e26787f294707623338dc72ca7d714ad52e..40d25334557b93b9971ef02946872805
              OpenRequestKind::DockMenuAction { index } => {
                  cx.perform_dock_menu_action(index);
              }
-@@ -1775,60 +1528,7 @@ fn handle_open_request(request: OpenRequest, app_state: Arc<AppState>, cx: &mut
+@@ -1775,60 +1529,7 @@ fn handle_open_request(request: OpenRequest, app_state: Arc<AppState>, cx: &mut
          }));
      }
  
@@ -607,7 +608,7 @@ index ce8a8e26787f294707623338dc72ca7d714ad52e..40d25334557b93b9971ef02946872805
          cx.spawn(async move |cx| {
              if let Err(err) = task.await {
                  fail_to_open_window_async(err, cx);
-@@ -1838,62 +1538,10 @@ fn handle_open_request(request: OpenRequest, app_state: Arc<AppState>, cx: &mut
+@@ -1838,62 +1539,10 @@ fn handle_open_request(request: OpenRequest, app_state: Arc<AppState>, cx: &mut
      }
  }
  
@@ -670,7 +671,7 @@ index ce8a8e26787f294707623338dc72ca7d714ad52e..40d25334557b93b9971ef02946872805
      if let Some(multi_workspaces) = restorable_workspaces(cx, &app_state).await {
          let mut error_count = 0;
          for multi_workspace in multi_workspaces {
-@@ -2004,8 +1652,6 @@ pub(crate) async fn restore_or_create_workspace(
+@@ -2004,8 +1653,6 @@ pub(crate) async fn restore_or_create_workspace(
              })
              .await?;
          }
@@ -679,7 +680,7 @@ index ce8a8e26787f294707623338dc72ca7d714ad52e..40d25334557b93b9971ef02946872805
      } else {
          cx.update(|cx| {
              workspace::open_new(
-@@ -2195,11 +1841,6 @@ struct Args {
+@@ -2195,11 +1842,6 @@ struct Args {
      #[arg(long)]
      system_specs: bool,
  
@@ -691,7 +692,7 @@ index ce8a8e26787f294707623338dc72ca7d714ad52e..40d25334557b93b9971ef02946872805
      /// Run zed in the foreground, only used on Windows, to match the behavior on macOS.
      #[arg(long)]
      #[cfg(target_os = "windows")]
-@@ -2242,20 +1883,6 @@ struct Args {
+@@ -2242,20 +1884,6 @@ struct Args {
      etw_socket: Option<PathBuf>,
  }
  
@@ -1468,7 +1469,7 @@ index dac6e75016ba0472d8c38210f2be036367cdb436..8ef9e2561e7d73ca56d1d971924be8e0
 -    }
  }
 diff --git a/crates/zed/src/zed/app_menus.rs b/crates/zed/src/zed/app_menus.rs
-index aff790d5cce1d206454981df5e81ffa1be9269c7..b7659667527c9ff3c74f8c495eccc3cb0d93c15b 100644
+index aff790d5cce1d206454981df5e81ffa1be9269c7..3791c8aed7f0786a493e07843a04cdf1b21091af 100644
 --- a/crates/zed/src/zed/app_menus.rs
 +++ b/crates/zed/src/zed/app_menus.rs
 @@ -1,10 +1,7 @@
@@ -1499,15 +1500,7 @@ index aff790d5cce1d206454981df5e81ffa1be9269c7..b7659667527c9ff3c74f8c495eccc3cb
      view_items.extend([
          MenuItem::action("Git Panel", git_panel::ToggleFocus),
          MenuItem::separator(),
-@@ -72,7 +64,6 @@ pub fn app_menus(cx: &mut App) -> Vec<Menu> {
-             disabled: false,
-             items: vec![
-                 MenuItem::action("About Zed", zed_actions::About),
--                MenuItem::action("Check for Updates", auto_update::Check),
-                 MenuItem::separator(),
-                 MenuItem::submenu(Menu::new("Settings").items([
-                     MenuItem::action("Open Settings", zed_actions::OpenSettings),
-@@ -304,17 +295,8 @@ pub fn app_menus(cx: &mut App) -> Vec<Menu> {
+@@ -304,17 +296,8 @@ pub fn app_menus(cx: &mut App) -> Vec<Menu> {
              name: "Help".into(),
              disabled: false,
              items: vec![
@@ -1526,7 +1519,7 @@ index aff790d5cce1d206454981df5e81ffa1be9269c7..b7659667527c9ff3c74f8c495eccc3cb
                  MenuItem::separator(),
                  MenuItem::action(
                      "Documentation",
-@@ -322,19 +304,6 @@ pub fn app_menus(cx: &mut App) -> Vec<Menu> {
+@@ -322,19 +305,6 @@ pub fn app_menus(cx: &mut App) -> Vec<Menu> {
                          url: "https://zed.dev/docs".into(),
                      },
                  ),

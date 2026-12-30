@@ -1,13 +1,14 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: "binh.buidang" <dangbinh4869@gmail.com>
-Date: Wed, 30 Dec 2026 10:46:46 +0000
-Subject: [PATCH] drop collab, sign in and updates from the title bar
+Date: Wed, 30 Dec 2026 10:56:37 +0000
+Subject: [PATCH] drop collab and sign in from the title bar
 
 ---
  crates/title_bar/src/onboarding_banner.rs | 178 -------
  crates/title_bar/src/plan_chip.rs         |  47 --
- crates/title_bar/src/title_bar.rs         | 539 +---------------------
- 3 files changed, 25 insertions(+), 739 deletions(-)
+ crates/title_bar/src/title_bar.rs         | 540 ++--------------------
+ crates/title_bar/src/update_version.rs    |  26 --
+ 4 files changed, 28 insertions(+), 763 deletions(-)
  delete mode 100644 crates/title_bar/src/onboarding_banner.rs
  delete mode 100644 crates/title_bar/src/plan_chip.rs
 
@@ -249,15 +250,15 @@ index 44c555307b67a79ee917bbe5702e3a2e21f34c96..00000000000000000000000000000000
 -    }
 -}
 diff --git a/crates/title_bar/src/title_bar.rs b/crates/title_bar/src/title_bar.rs
-index 4295f3ca06d295202c72b5c9af642314fb7ec827..cd6c7c94895bfeb402814f5bfeccb989c436a5da 100644
+index 4295f3ca06d295202c72b5c9af642314fb7ec827..507643666f840d25cb1fc9f5487277ed4281c09a 100644
 --- a/crates/title_bar/src/title_bar.rs
 +++ b/crates/title_bar/src/title_bar.rs
-@@ -1,12 +1,6 @@
+@@ -1,12 +1,7 @@
  mod application_menu;
 -pub mod collab;
 -mod onboarding_banner;
 -mod plan_chip;
--mod update_version;
+ mod update_version;
  
  use crate::application_menu::{ApplicationMenu, show_menus};
 -use crate::plan_chip::PlanChip;
@@ -265,7 +266,7 @@ index 4295f3ca06d295202c72b5c9af642314fb7ec827..cd6c7c94895bfeb402814f5bfeccb989
  use arrayvec::ArrayVec;
  use git_ui_core::worktree_picker::WorktreePicker;
  use path::PathStyle;
-@@ -24,18 +18,12 @@ use crate::application_menu::{
+@@ -24,18 +19,12 @@ use crate::application_menu::{
      ActivateDirection, ActivateMenuLeft, ActivateMenuRight, OpenApplicationMenu,
  };
  
@@ -286,7 +287,7 @@ index 4295f3ca06d295202c72b5c9af642314fb7ec827..cd6c7c94895bfeb402814f5bfeccb989
  use project::{
      Project, git_store::GitStoreEvent, project_settings::ProjectSettings,
      trusted_worktrees::TrustedWorktrees,
-@@ -43,56 +31,26 @@ use project::{
+@@ -43,56 +32,27 @@ use project::{
  use remote::RemoteConnectionOptions;
  use settings::{Settings as _, SettingsStore};
  
@@ -307,6 +308,7 @@ index 4295f3ca06d295202c72b5c9af642314fb7ec827..cd6c7c94895bfeb402814f5bfeccb989
 -    notifications::{NotifyResultExt, NotifyTaskExt as _},
  };
  
++use update_version::UpdateVersion;
  use zed_actions::OpenRemote;
  
 -pub use onboarding_banner::restore_banner;
@@ -344,7 +346,7 @@ index 4295f3ca06d295202c72b5c9af642314fb7ec827..cd6c7c94895bfeb402814f5bfeccb989
      cx.observe_new(|workspace: &mut Workspace, window, cx| {
          let Some(window) = window else {
              return;
-@@ -106,25 +64,6 @@ pub fn init(cx: &mut App) {
+@@ -106,25 +66,6 @@ pub fn init(cx: &mut App) {
          cx.observe_window_bounds(window, apply_title_bar_visibility)
              .detach();
  
@@ -370,7 +372,7 @@ index 4295f3ca06d295202c72b5c9af642314fb7ec827..cd6c7c94895bfeb402814f5bfeccb989
          #[cfg(not(target_os = "macos"))]
          workspace.register_action(|workspace, action: &OpenApplicationMenu, window, cx| {
              if let Some(titlebar) = workspace
-@@ -193,41 +132,13 @@ fn apply_title_bar_visibility(
+@@ -193,41 +134,14 @@ fn apply_title_bar_visibility(
      window.set_native_titlebar_visibility(visible);
  }
  
@@ -404,15 +406,16 @@ index 4295f3ca06d295202c72b5c9af642314fb7ec827..cd6c7c94895bfeb402814f5bfeccb989
      workspace: WeakEntity<Workspace>,
      multi_workspace: Option<WeakEntity<MultiWorkspace>>,
      application_menu: Option<Entity<ApplicationMenu>>,
-     _subscriptions: Vec<Subscription>,
+-    _subscriptions: Vec<Subscription>,
 -    banner: Option<Entity<OnboardingBanner>>,
--    update_version: Entity<UpdateVersion>,
+     update_version: Entity<UpdateVersion>,
 -    screen_share_popover_handle: PopoverMenuHandle<ContextMenu>,
 -    _diagnostics_subscription: Option<gpui::Subscription>,
++    _subscriptions: Vec<Subscription>,
  }
  
  impl Render for TitleBar {
-@@ -370,58 +281,11 @@ impl Render for TitleBar {
+@@ -370,58 +284,12 @@ impl Render for TitleBar {
                  .into_any_element(),
          );
  
@@ -447,7 +450,7 @@ index 4295f3ca06d295202c72b5c9af642314fb7ec827..cd6c7c94895bfeb402814f5bfeccb989
                  .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
 -                .child(self.render_call_controls(window, cx))
 -                .children(self.render_connection_status(status, cx))
--                .child(self.update_version.clone())
+                 .child(self.update_version.clone())
 -                .when(
 -                    user.is_none()
 -                        && is_signed_out_or_auth_error
@@ -471,7 +474,7 @@ index 4295f3ca06d295202c72b5c9af642314fb7ec827..cd6c7c94895bfeb402814f5bfeccb989
                  .when(TitleBarSettings::get_global(cx).show_user_menu, |this| {
                      this.child(self.render_user_menu_button(cx))
                  })
-@@ -476,9 +340,6 @@ impl TitleBar {
+@@ -476,9 +344,6 @@ impl TitleBar {
      ) -> Self {
          let project = workspace.project().clone();
          let git_store = project.read(cx).git_store().clone();
@@ -481,7 +484,7 @@ index 4295f3ca06d295202c72b5c9af642314fb7ec827..cd6c7c94895bfeb402814f5bfeccb989
  
          let platform_style = PlatformStyle::platform();
          let application_menu = match platform_style {
-@@ -501,7 +362,6 @@ impl TitleBar {
+@@ -501,7 +366,6 @@ impl TitleBar {
              }),
          );
  
@@ -489,7 +492,7 @@ index 4295f3ca06d295202c72b5c9af642314fb7ec827..cd6c7c94895bfeb402814f5bfeccb989
          subscriptions.push(
              cx.subscribe(&git_store, move |_, _, event, cx| match event {
                  GitStoreEvent::ActiveRepositoryChanged(_)
-@@ -511,7 +371,6 @@ impl TitleBar {
+@@ -511,7 +375,6 @@ impl TitleBar {
                  _ => {}
              }),
          );
@@ -497,7 +500,7 @@ index 4295f3ca06d295202c72b5c9af642314fb7ec827..cd6c7c94895bfeb402814f5bfeccb989
          if let Some(workspace_entity) = workspace.weak_handle().upgrade() {
              subscriptions.push(cx.subscribe(
                  &workspace_entity,
-@@ -529,7 +388,6 @@ impl TitleBar {
+@@ -529,7 +392,6 @@ impl TitleBar {
              }));
          }
  
@@ -505,7 +508,7 @@ index 4295f3ca06d295202c72b5c9af642314fb7ec827..cd6c7c94895bfeb402814f5bfeccb989
          let platform_titlebar = cx.new(|cx| {
              let mut titlebar = PlatformTitleBar::new(id, cx).without_system_window_tabs();
              if let Some(mw) = multi_workspace.clone() {
-@@ -538,38 +396,20 @@ impl TitleBar {
+@@ -538,38 +400,21 @@ impl TitleBar {
              titlebar
          });
  
@@ -515,6 +518,7 @@ index 4295f3ca06d295202c72b5c9af642314fb7ec827..cd6c7c94895bfeb402814f5bfeccb989
 +        Self {
              platform_titlebar,
              application_menu,
++            update_version: cx.new(UpdateVersion::new),
              workspace: workspace.weak_handle(),
              multi_workspace,
              project,
@@ -546,7 +550,7 @@ index 4295f3ca06d295202c72b5c9af642314fb7ec827..cd6c7c94895bfeb402814f5bfeccb989
      /// Returns the worktree to display in the title bar.
      /// - Prefer the worktree owning the project's active repository
      /// - Fall back to the first visible worktree
-@@ -776,39 +616,7 @@ impl TitleBar {
+@@ -776,39 +621,7 @@ impl TitleBar {
              );
          }
  
@@ -587,7 +591,7 @@ index 4295f3ca06d295202c72b5c9af642314fb7ec827..cd6c7c94895bfeb402814f5bfeccb989
      }
  
      fn render_project_name(
-@@ -1130,325 +938,30 @@ impl TitleBar {
+@@ -1130,325 +943,30 @@ impl TitleBar {
          )
      }
  
@@ -932,7 +936,7 @@ index 4295f3ca06d295202c72b5c9af642314fb7ec827..cd6c7c94895bfeb402814f5bfeccb989
                  })
                  .into()
              })
-@@ -1661,8 +1174,6 @@ mod tests {
+@@ -1661,8 +1179,6 @@ mod tests {
          });
          let project = Project::test(fs::FakeFs::new(cx.executor()), [], cx).await;
          cx.update(|cx| {
@@ -941,3 +945,40 @@ index 4295f3ca06d295202c72b5c9af642314fb7ec827..cd6c7c94895bfeb402814f5bfeccb989
              init(cx);
          });
          let (workspace, cx) =
+diff --git a/crates/title_bar/src/update_version.rs b/crates/title_bar/src/update_version.rs
+index b5164b23ea11715b781da5443943b9baed29982a..cf4ac9d8489fd72ddfefdde90ff392d87ed8b0b4 100644
+--- a/crates/title_bar/src/update_version.rs
++++ b/crates/title_bar/src/update_version.rs
+@@ -72,32 +72,6 @@ impl UpdateVersion {
+         self._up_to_date_timer = None;
+     }
+ 
+-    pub fn update_simulation(&mut self, cx: &mut Context<Self>) {
+-        let next_state = match self.status {
+-            AutoUpdateStatus::Idle => AutoUpdateStatus::Checking,
+-            AutoUpdateStatus::Checking => AutoUpdateStatus::Downloading {
+-                version: Version::new(1, 99, 0),
+-                progress: Some(0.5),
+-            },
+-            AutoUpdateStatus::Downloading { .. } => AutoUpdateStatus::Installing {
+-                version: Version::new(1, 99, 0),
+-            },
+-            AutoUpdateStatus::Installing { .. } => AutoUpdateStatus::Updated {
+-                version: Version::new(1, 99, 0),
+-            },
+-            AutoUpdateStatus::Updated { .. } => AutoUpdateStatus::Errored {
+-                error: Arc::new(anyhow!("Network timeout")),
+-            },
+-            AutoUpdateStatus::Errored { .. } => AutoUpdateStatus::Idle,
+-        };
+-
+-        self.status = next_state;
+-        self.update_check_type = UpdateCheckType::Manual;
+-        self.dismissed_status = None;
+-        self.hide_up_to_date();
+-        cx.notify()
+-    }
+-
+     pub fn show_update_in_menu_bar(&self) -> bool {
+         self.is_dismissed() && self.status.is_updated()
+     }

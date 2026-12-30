@@ -1,16 +1,16 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: "binh.buidang" <dangbinh4869@gmail.com>
-Date: Wed, 30 Dec 2026 10:46:46 +0000
+Date: Wed, 30 Dec 2026 10:56:37 +0000
 Subject: [PATCH] drop ai, collab and account settings pages
 
 ---
  crates/settings_ui/src/components.rs          |    2 -
  .../settings_ui/src/components/input_field.rs |   20 -
  .../src/components/section_items.rs           |    9 -
- crates/settings_ui/src/page_data.rs           | 1871 ++---------------
+ crates/settings_ui/src/page_data.rs           | 1884 ++---------------
  crates/settings_ui/src/pages.rs               |   45 -
  crates/settings_ui/src/settings_ui.rs         | 1126 +---------
- 6 files changed, 214 insertions(+), 2859 deletions(-)
+ 6 files changed, 231 insertions(+), 2855 deletions(-)
  delete mode 100644 crates/settings_ui/src/pages.rs
 
 diff --git a/crates/settings_ui/src/components.rs b/crates/settings_ui/src/components.rs
@@ -94,7 +94,7 @@ index d6bc4d0b2dab9c7c2f4a45369c1e828117b88c27..be70df9ca7ee94b8c1bb51f2e391589d
  
  impl RenderOnce for SettingsSectionHeader {
 diff --git a/crates/settings_ui/src/page_data.rs b/crates/settings_ui/src/page_data.rs
-index f5af877fca052d94920cd3c451789126c7a898be..78edc32fa2c3b84a52590f21595dfc0a32eaec35 100644
+index f5af877fca052d94920cd3c451789126c7a898be..ca1ed9c324602857ccc077b46d46f926a8c3ea72 100644
 --- a/crates/settings_ui/src/page_data.rs
 +++ b/crates/settings_ui/src/page_data.rs
 @@ -1,7 +1,6 @@
@@ -196,7 +196,7 @@ index f5af877fca052d94920cd3c451789126c7a898be..78edc32fa2c3b84a52590f21595dfc0a
  fn general_page(cx: &App) -> SettingsPage {
      fn general_settings_section(_cx: &App) -> Vec<SettingsPageItem> {
          vec![
-@@ -428,95 +361,6 @@ fn general_page(cx: &App) -> SettingsPage {
+@@ -428,75 +361,6 @@ fn general_page(cx: &App) -> SettingsPage {
          ]
      }
  
@@ -269,39 +269,18 @@ index f5af877fca052d94920cd3c451789126c7a898be..78edc32fa2c3b84a52590f21595dfc0a
 -        ]
 -    }
 -
--    fn auto_update_section() -> [SettingsPageItem; 2] {
--        [
--            SettingsPageItem::SectionHeader("Auto Update"),
--            SettingsPageItem::SettingItem(SettingItem {
--                title: "Auto Update",
--                description: "Whether or not to automatically check for updates.",
--                field: Box::new(SettingField {
--                    organization_override: None,
--                    json_path: Some("auto_update"),
--                    pick: |settings_content| settings_content.auto_update.as_ref(),
--                    write: |settings_content, value, _| {
--                        settings_content.auto_update = value;
--                    },
--                }),
--                metadata: None,
--                files: USER,
--            }),
--        ]
--    }
--
-     fn extensions_section() -> [SettingsPageItem; 2] {
+     fn auto_update_section() -> [SettingsPageItem; 2] {
          [
-             SettingsPageItem::SectionHeader("Extensions"),
-@@ -545,8 +389,6 @@ fn general_page(cx: &App) -> SettingsPage {
+             SettingsPageItem::SectionHeader("Auto Update"),
+@@ -545,7 +409,6 @@ fn general_page(cx: &App) -> SettingsPage {
              security_section(),
              workspace_restoration_section(),
              scoped_settings_section(),
 -            privacy_section(),
--            auto_update_section(),
+             auto_update_section(),
              extensions_section(),
          )
-         .into(),
-@@ -1181,92 +1023,6 @@ fn appearance_page() -> SettingsPage {
+@@ -1181,92 +1044,6 @@ fn appearance_page() -> SettingsPage {
          ]
      }
  
@@ -394,7 +373,7 @@ index f5af877fca052d94920cd3c451789126c7a898be..78edc32fa2c3b84a52590f21595dfc0a
      fn markdown_preview_font_section() -> [SettingsPageItem; 5] {
          [
              SettingsPageItem::SectionHeader("Markdown Preview Font"),
-@@ -1673,7 +1429,6 @@ fn appearance_page() -> SettingsPage {
+@@ -1673,7 +1450,6 @@ fn appearance_page() -> SettingsPage {
          theme_section(),
          buffer_font_section(),
          ui_font_section(),
@@ -402,7 +381,7 @@ index f5af877fca052d94920cd3c451789126c7a898be..78edc32fa2c3b84a52590f21595dfc0a
          markdown_preview_font_section(),
          mermaid_font_section(),
          text_rendering_section(),
-@@ -3700,7 +3455,6 @@ fn languages_and_tools_page(cx: &App) -> SettingsPage {
+@@ -3700,7 +3476,6 @@ fn languages_and_tools_page(cx: &App) -> SettingsPage {
                          let items: Box<[SettingsPageItem]> = concat_sections!(
                              language_settings_data(),
                              non_editor_language_settings_data(),
@@ -410,7 +389,7 @@ index f5af877fca052d94920cd3c451789126c7a898be..78edc32fa2c3b84a52590f21595dfc0a
                          );
                          this.render_sub_page_items(
                              items.iter().enumerate(),
-@@ -4171,7 +3925,7 @@ fn search_and_files_page() -> SettingsPage {
+@@ -4171,7 +3946,7 @@ fn search_and_files_page() -> SettingsPage {
  }
  
  fn window_and_layout_page() -> SettingsPage {
@@ -419,7 +398,7 @@ index f5af877fca052d94920cd3c451789126c7a898be..78edc32fa2c3b84a52590f21595dfc0a
          [
              SettingsPageItem::SectionHeader("Status Bar"),
              SettingsPageItem::SettingItem(SettingItem {
-@@ -4336,33 +4090,6 @@ fn window_and_layout_page() -> SettingsPage {
+@@ -4336,33 +4111,6 @@ fn window_and_layout_page() -> SettingsPage {
                  metadata: None,
                  files: USER,
              }),
@@ -453,7 +432,7 @@ index f5af877fca052d94920cd3c451789126c7a898be..78edc32fa2c3b84a52590f21595dfc0a
              SettingsPageItem::SettingItem(SettingItem {
                  title: "Project Search Button",
                  description: "Show the project search button in the status bar.",
-@@ -4423,7 +4150,7 @@ fn window_and_layout_page() -> SettingsPage {
+@@ -4423,7 +4171,7 @@ fn window_and_layout_page() -> SettingsPage {
          ]
      }
  
@@ -462,7 +441,7 @@ index f5af877fca052d94920cd3c451789126c7a898be..78edc32fa2c3b84a52590f21595dfc0a
          [
              SettingsPageItem::SectionHeader("Title Bar"),
              SettingsPageItem::SettingItem(SettingItem {
-@@ -4532,48 +4259,6 @@ fn window_and_layout_page() -> SettingsPage {
+@@ -4532,48 +4280,6 @@ fn window_and_layout_page() -> SettingsPage {
                  metadata: None,
                  files: USER,
              }),
@@ -511,7 +490,7 @@ index f5af877fca052d94920cd3c451789126c7a898be..78edc32fa2c3b84a52590f21595dfc0a
              SettingsPageItem::SettingItem(SettingItem {
                  title: "Show User Menu",
                  description: "Show the user menu button in the titlebar.",
-@@ -4593,29 +4278,6 @@ fn window_and_layout_page() -> SettingsPage {
+@@ -4593,29 +4299,6 @@ fn window_and_layout_page() -> SettingsPage {
                  metadata: None,
                  files: USER,
              }),
@@ -541,7 +520,7 @@ index f5af877fca052d94920cd3c451789126c7a898be..78edc32fa2c3b84a52590f21595dfc0a
              SettingsPageItem::SettingItem(SettingItem {
                  title: "Show Menus",
                  description: "Show the menus in the titlebar.",
-@@ -6999,286 +6661,75 @@ fn panels_page() -> SettingsPage {
+@@ -6999,311 +6682,100 @@ fn panels_page() -> SettingsPage {
          ]
      }
  
@@ -617,6 +596,20 @@ index f5af877fca052d94920cd3c451789126c7a898be..78edc32fa2c3b84a52590f21595dfc0a
                              .get_or_insert_default()
 -                            .dock = value;
 +                            .save_breakpoints = value;
++                    },
++                }),
++                metadata: None,
++                files: USER,
++            }),
++            SettingsPageItem::SettingItem(SettingItem {
++                title: "Timeout",
++                description: "Time in milliseconds until timeout error when connecting to a TCP debug adapter.",
++                field: Box::new(SettingField {
++                    organization_override: None,
++                    json_path: Some("debugger.timeout"),
++                    pick: |settings_content| settings_content.debugger.as_ref()?.timeout.as_ref(),
++                    write: |settings_content, value, _| {
++                        settings_content.debugger.get_or_insert_default().timeout = value;
                      },
                  }),
                  metadata: None,
@@ -625,22 +618,26 @@ index f5af877fca052d94920cd3c451789126c7a898be..78edc32fa2c3b84a52590f21595dfc0a
              SettingsPageItem::SettingItem(SettingItem {
 -                title: "Collaboration Panel Default Width",
 -                description: "Default width of the collaboration panel in pixels.",
-+                title: "Timeout",
-+                description: "Time in milliseconds until timeout error when connecting to a TCP debug adapter.",
++                title: "Log DAP Communications",
++                description: "Whether to log messages between active debug adapters and Zed.",
                  field: Box::new(SettingField {
                      organization_override: None,
 -                    json_path: Some("collaboration_panel.dock"),
--                    pick: |settings_content| {
--                        settings_content
++                    json_path: Some("debugger.log_dap_communications"),
+                     pick: |settings_content| {
+                         settings_content
 -                            .collaboration_panel
--                            .as_ref()?
++                            .debugger
+                             .as_ref()?
 -                            .default_width
--                            .as_ref()
--                    },
--                    write: |settings_content, value, _| {
--                        settings_content
++                            .log_dap_communications
+                             .as_ref()
+                     },
+                     write: |settings_content, value, _| {
+                         settings_content
 -                            .collaboration_panel
--                            .get_or_insert_default()
++                            .debugger
+                             .get_or_insert_default()
 -                            .default_width = value;
 -                    },
 -                }),
@@ -859,12 +856,36 @@ index f5af877fca052d94920cd3c451789126c7a898be..78edc32fa2c3b84a52590f21595dfc0a
 -                    organization_override: None,
 -                    json_path: Some("debugger.timeout"),
 -                    pick: |settings_content| settings_content.debugger.as_ref()?.timeout.as_ref(),
-+                    json_path: Some("debugger.timeout"),
-+                    pick: |settings_content| settings_content.debugger.as_ref()?.timeout.as_ref(),
-                     write: |settings_content, value, _| {
-                         settings_content.debugger.get_or_insert_default().timeout = value;
+-                    write: |settings_content, value, _| {
+-                        settings_content.debugger.get_or_insert_default().timeout = value;
+-                    },
+-                }),
+-                metadata: None,
+-                files: USER,
+-            }),
+-            SettingsPageItem::SettingItem(SettingItem {
+-                title: "Log DAP Communications",
+-                description: "Whether to log messages between active debug adapters and Zed.",
+-                field: Box::new(SettingField {
+-                    organization_override: None,
+-                    json_path: Some("debugger.log_dap_communications"),
+-                    pick: |settings_content| {
+-                        settings_content
+-                            .debugger
+-                            .as_ref()?
+-                            .log_dap_communications
+-                            .as_ref()
+-                    },
+-                    write: |settings_content, value, _| {
+-                        settings_content
+-                            .debugger
+-                            .get_or_insert_default()
+-                            .log_dap_communications = value;
++                            .log_dap_communications = value;
                      },
-@@ -8656,1153 +8107,343 @@ fn version_control_page() -> SettingsPage {
+                 }),
+                 metadata: None,
+@@ -8656,1153 +8128,343 @@ fn version_control_page() -> SettingsPage {
              }),
          ]
      }
@@ -2189,7 +2210,7 @@ index f5af877fca052d94920cd3c451789126c7a898be..78edc32fa2c3b84a52590f21595dfc0a
      }
  }
  
-@@ -11729,100 +10370,6 @@ fn non_editor_language_settings_data() -> Box<[SettingsPageItem]> {
+@@ -11729,100 +10391,6 @@ fn non_editor_language_settings_data() -> Box<[SettingsPageItem]> {
      )
  }
  

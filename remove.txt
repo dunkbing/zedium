@@ -1,17 +1,15 @@
 # paths under zed/ deleted before patching. a missing path is an error,
 # so an upstream rename or removal is noticed.
 
-# crash upload, feedback, hang reports, updater
+# crash upload, feedback, hang reports, release notes
 crates/crashes
 crates/feedback
 crates/hang_telemetry
 crates/auto_update_ui
-crates/auto_update_helper
 crates/zed/src/reliability.rs
 crates/zed/src/reliability
 crates/zed/src/zed/telemetry_log.rs
 crates/client/src/telemetry/event_coalescer.rs
-crates/title_bar/src/update_version.rs
 
 # collab, calls
 crates/audio

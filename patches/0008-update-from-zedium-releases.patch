@@ -1,0 +1,315 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "binh.buidang" <dangbinh4869@gmail.com>
+Date: Wed, 30 Dec 2026 10:56:37 +0000
+Subject: [PATCH] update from zedium releases
+
+---
+ crates/auto_update/Cargo.toml         |   2 +
+ crates/auto_update/src/auto_update.rs | 151 ++++++++++++++++++--------
+ 2 files changed, 106 insertions(+), 47 deletions(-)
+
+diff --git a/crates/auto_update/Cargo.toml b/crates/auto_update/Cargo.toml
+index eeeb37f8dbda1d80391f584dbc579fabd9f8802f..7e98a0f6fb5e19efd582645c42a9f035013b9a18 100644
+--- a/crates/auto_update/Cargo.toml
++++ b/crates/auto_update/Cargo.toml
+@@ -17,6 +17,7 @@ anyhow.workspace = true
+ client.workspace = true
+ db.workspace = true
+ futures-lite.workspace = true
++github_releases.workspace = true
+ gpui.workspace = true
+ http_client.workspace = true
+ log.workspace = true
+@@ -26,6 +27,7 @@ semver.workspace = true
+ serde.workspace = true
+ serde_json.workspace = true
+ settings.workspace = true
++sha2.workspace = true
+ smol.workspace = true
+ tempfile.workspace = true
+ util.workspace = true
+diff --git a/crates/auto_update/src/auto_update.rs b/crates/auto_update/src/auto_update.rs
+index d3825d3f0f95d85ef18ce80a9cea40a62c03b958..0006fac53834cd25cfd0491894be0c2fd3934620 100644
+--- a/crates/auto_update/src/auto_update.rs
++++ b/crates/auto_update/src/auto_update.rs
+@@ -6,12 +6,14 @@ use gpui::{
+     App, AppContext as _, AsyncApp, BackgroundExecutor, Context, Entity, EventEmitter, Global,
+     Task, TaskExt, Window, actions,
+ };
++use github_releases::latest_github_release;
+ use http_client::{HttpClient, HttpClientWithUrl};
+ use paths::remote_servers_dir;
+ use release_channel::{AppCommitSha, ReleaseChannel};
+ use semver::Version;
+ use serde::{Deserialize, Serialize};
+ use settings::{RegisterSetting, Settings, SettingsStore};
++use sha2::{Digest as _, Sha256};
+ use smol::fs::File;
+ use smol::{
+     fs,
+@@ -108,14 +110,18 @@ actions!(
+     ]
+ );
+ 
++/// The `owner/name` of the GitHub repository that publishes Zedium releases, set when building.
++/// A build without it never looks for updates.
++#[cfg(not(test))]
++const RELEASE_REPOSITORY: Option<&str> = option_env!("ZEDIUM_RELEASE_REPO");
++#[cfg(test)]
++const RELEASE_REPOSITORY: Option<&str> = Some("zedium/releases");
++
+ #[derive(Serialize, Debug)]
+ pub struct AssetQuery<'a> {
+     asset: &'a str,
+     os: &'a str,
+     arch: &'a str,
+-    metrics_id: Option<&'a str>,
+-    system_id: Option<&'a str>,
+-    is_staff: Option<bool>,
+ }
+ 
+ #[derive(Clone, Debug)]
+@@ -192,6 +198,9 @@ pub struct AutoUpdater {
+ pub struct ReleaseAsset {
+     pub version: String,
+     pub url: String,
++    /// SHA-256 of the file, in hex.
++    #[serde(default)]
++    pub digest: Option<String>,
+ }
+ 
+ struct MacOsUnmounter<'a> {
+@@ -283,6 +292,7 @@ pub fn init(client: Arc<Client>, cx: &mut App) {
+ 
+         if option_env!("ZED_UPDATE_EXPLANATION").is_none()
+             && env::var("ZED_UPDATE_EXPLANATION").is_err()
++            && RELEASE_REPOSITORY.is_some()
+             && poll_for_updates
+         {
+             let mut update_subscription = AutoUpdateSetting::get_global(cx)
+@@ -321,6 +331,17 @@ pub fn check(_: &Check, window: &mut Window, cx: &mut App) {
+         return;
+     }
+ 
++    if RELEASE_REPOSITORY.is_none() {
++        drop(window.prompt(
++            gpui::PromptLevel::Info,
++            "This build does not receive updates.",
++            Some("It was built without a release repository."),
++            &["OK"],
++            cx,
++        ));
++        return;
++    }
++
+     if !ReleaseChannel::try_global(cx)
+         .map(|channel| channel.poll_for_updates())
+         .unwrap_or(false)
+@@ -341,25 +362,8 @@ pub fn check(_: &Check, window: &mut Window, cx: &mut App) {
+     }
+ }
+ 
+-pub fn release_notes_url(cx: &mut App) -> Option<String> {
+-    let release_channel = ReleaseChannel::try_global(cx)?;
+-    let url = match release_channel {
+-        ReleaseChannel::Stable | ReleaseChannel::Preview => {
+-            let auto_updater = AutoUpdater::get(cx)?;
+-            let auto_updater = auto_updater.read(cx);
+-            let mut current_version = auto_updater.current_version.clone();
+-            current_version.pre = semver::Prerelease::EMPTY;
+-            current_version.build = semver::BuildMetadata::EMPTY;
+-            let release_channel = release_channel.dev_name();
+-            let path = format!("/releases/{release_channel}/{current_version}");
+-            auto_updater.client.http_client().build_url(&path)
+-        }
+-        ReleaseChannel::Nightly => {
+-            "https://github.com/zed-industries/zed/commits/nightly/".to_string()
+-        }
+-        ReleaseChannel::Dev => "https://github.com/zed-industries/zed/commits/main/".to_string(),
+-    };
+-    Some(url)
++pub fn release_notes_url(_: &mut App) -> Option<String> {
++    Some(format!("https://github.com/{}/releases", RELEASE_REPOSITORY?))
+ }
+ 
+ pub fn view_release_notes(_: &ViewReleaseNotes, cx: &mut App) -> Option<()> {
+@@ -673,6 +677,29 @@ impl AutoUpdater {
+         Ok(Some(release.url))
+     }
+ 
++    /// Finds the newest Zedium release. The request carries nothing about the user or the machine.
++    async fn get_latest_release(client: Arc<HttpClientWithUrl>) -> Result<ReleaseAsset> {
++        let repository = RELEASE_REPOSITORY.context("this build does not receive updates")?;
++        let release = latest_github_release(repository, true, false, client).await?;
++        let extension = match OS {
++            "macos" => "dmg",
++            "windows" => "exe",
++            _ => "tar.gz",
++        };
++        let name = format!("zedium-{OS}-{ARCH}.{extension}");
++        let asset = release
++            .assets
++            .into_iter()
++            .find(|asset| asset.name == name)
++            .with_context(|| format!("release {} has no {name}", release.tag_name))?;
++        anyhow::ensure!(asset.digest.is_some(), "{name} has no checksum");
++        Ok(ReleaseAsset {
++            version: release.tag_name.trim_start_matches('v').to_string(),
++            url: asset.browser_download_url,
++            digest: asset.digest,
++        })
++    }
++
+     async fn get_release_asset(
+         this: &Entity<Self>,
+         release_channel: ReleaseChannel,
+@@ -684,16 +711,6 @@ impl AutoUpdater {
+     ) -> Result<ReleaseAsset> {
+         let client = this.read_with(cx, |this, _| this.client.clone());
+ 
+-        let (system_id, metrics_id, is_staff) = if client.telemetry().metrics_enabled() {
+-            (
+-                client.telemetry().system_id(),
+-                client.telemetry().metrics_id(),
+-                client.telemetry().is_staff(),
+-            )
+-        } else {
+-            (None, None, None)
+-        };
+-
+         let version = if let Some(mut version) = version {
+             version.pre = semver::Prerelease::EMPTY;
+             version.build = semver::BuildMetadata::EMPTY;
+@@ -710,9 +727,6 @@ impl AutoUpdater {
+                 os,
+                 arch,
+                 asset,
+-                metrics_id: metrics_id.as_deref(),
+-                system_id: system_id.as_deref(),
+-                is_staff,
+             },
+         )?;
+ 
+@@ -755,8 +769,7 @@ impl AutoUpdater {
+             cx.notify();
+         });
+ 
+-        let fetched_release_data =
+-            Self::get_release_asset(&this, release_channel, None, "zed", OS, ARCH, cx).await?;
++        let fetched_release_data = Self::get_latest_release(client.clone()).await?;
+         let fetched_version = fetched_release_data.clone().version;
+         let app_commit_sha = Ok(cx.update(|cx| AppCommitSha::try_global(cx).map(|sha| sha.full())));
+         let newer_version = Self::check_if_fetched_version_is_newer(
+@@ -1094,6 +1107,7 @@ async fn download_release(
+         .and_then(|value| value.parse::<u64>().ok())
+         .filter(|total_bytes| *total_bytes > 0);
+ 
++    let mut hasher = Sha256::new();
+     let mut downloaded_bytes: u64 = 0;
+     let mut last_reported_percent: Option<u8> = None;
+     let mut buffer = [0u8; 8192];
+@@ -1104,6 +1118,7 @@ async fn download_release(
+             break;
+         }
+         target_file.write_all(&buffer[..bytes_read]).await?;
++        hasher.update(&buffer[..bytes_read]);
+         downloaded_bytes += bytes_read as u64;
+ 
+         if let Some(total_bytes) = total_bytes {
+@@ -1117,6 +1132,13 @@ async fn download_release(
+         }
+     }
+     target_file.flush().await?;
++    if let Some(digest) = &release.digest {
++        let actual = format!("{:x}", hasher.finalize());
++        anyhow::ensure!(
++            actual.eq_ignore_ascii_case(digest),
++            "the downloaded update has the wrong checksum: expected {digest}, got {actual}"
++        );
++    }
+     if total_bytes.is_some() && last_reported_percent != Some(100) {
+         on_progress(Some(1.0));
+     }
+@@ -1397,6 +1419,44 @@ mod tests {
+         });
+     }
+ 
++    /// The GitHub API's answer for a repository with one release, whose file has `contents`.
++    fn github_release(version: &str, contents: &str) -> String {
++        serde_json::json!([{
++            "tag_name": format!("v{version}"),
++            "prerelease": false,
++            "tarball_url": "",
++            "zipball_url": "",
++            "assets": [{
++                "name": format!("zedium-{OS}-{ARCH}.{}", match OS {
++                    "macos" => "dmg",
++                    "windows" => "exe",
++                    _ => "tar.gz",
++                }),
++                "browser_download_url": "https://test.example/new-download",
++                "digest": format!("sha256:{:x}", Sha256::digest(contents)),
++            }],
++        }])
++        .to_string()
++    }
++
++    #[gpui::test]
++    async fn test_download_with_wrong_checksum_fails(cx: &mut TestAppContext) {
++        cx.background_executor.allow_parking();
++        let client = FakeHttpClient::create(|_| async {
++            Ok(Response::builder().status(200).body("tampered".into()).unwrap())
++        });
++        let dir = tempdir().unwrap();
++        let release = ReleaseAsset {
++            version: "1.0.0".to_string(),
++            url: "https://test.example/new-download".to_string(),
++            digest: Some(format!("{:x}", Sha256::digest("original"))),
++        };
++        let error = download_release(&dir.path().join("zed"), release, client, |_| {})
++            .await
++            .unwrap_err();
++        assert!(error.to_string().contains("wrong checksum"), "{error}");
++    }
++
+     #[gpui::test]
+     async fn test_auto_update_downloads(cx: &mut TestAppContext) {
+         cx.background_executor.allow_parking();
+@@ -1418,16 +1478,11 @@ mod tests {
+                 let release_available = release_available.load(atomic::Ordering::Relaxed);
+                 let dmg_rx = dmg_rx.clone();
+                 async move {
+-                if req.uri().path() == "/releases/stable/latest/asset" {
+-                    if release_available {
+-                        return Ok(Response::builder().status(200).body(
+-                            r#"{"version":"0.100.1","url":"https://test.example/new-download"}"#.into()
+-                        ).unwrap());
+-                    } else {
+-                        return Ok(Response::builder().status(200).body(
+-                            r#"{"version":"0.100.0","url":"https://test.example/old-download"}"#.into()
+-                        ).unwrap());
+-                    }
++                if req.uri().path() == "/repos/zedium/releases/releases" {
++                    let version = if release_available { "0.100.1" } else { "0.100.0" };
++                    return Ok(Response::builder().status(200).body(
++                        github_release(version, "<fake-zed-update>").into()
++                    ).unwrap());
+                 } else if req.uri().path() == "/new-download" {
+                     return Ok(Response::builder().status(200).body({
+                         let dmg_rx = dmg_rx.lock().take().unwrap();
+@@ -1535,6 +1590,7 @@ mod tests {
+         let release = ReleaseAsset {
+             version: "1.0.0".to_string(),
+             url: "https://test.example/download".to_string(),
++            digest: None,
+         };
+ 
+         let reported = Rc::new(std::cell::RefCell::new(Vec::<f32>::new()));
+@@ -1595,6 +1651,7 @@ mod tests {
+         let release = ReleaseAsset {
+             version: "1.0.0".to_string(),
+             url: "https://test.example/download".to_string(),
++            digest: None,
+         };
+ 
+         let reported = Rc::new(std::cell::RefCell::new(Vec::<Option<f32>>::new()));
