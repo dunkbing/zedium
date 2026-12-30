@@ -1,0 +1,111 @@
+# paths under zed/ deleted before patching. a missing path is an error,
+# so an upstream rename or removal is noticed.
+
+# crash upload, feedback, hang reports, updater
+crates/crashes
+crates/feedback
+crates/hang_telemetry
+crates/auto_update_ui
+crates/auto_update_helper
+crates/zed/src/reliability.rs
+crates/zed/src/reliability
+crates/zed/src/zed/telemetry_log.rs
+crates/client/src/telemetry/event_coalescer.rs
+crates/title_bar/src/update_version.rs
+
+# collab, calls
+crates/audio
+crates/call
+crates/channel
+crates/collab
+crates/collab_ui
+crates/livekit_api
+crates/livekit_client
+crates/notifications/src/notification_store.rs
+crates/title_bar/src/collab.rs
+
+# agent
+crates/acp_thread
+crates/acp_tools
+crates/action_log
+crates/agent
+crates/agent_servers
+crates/agent_settings
+crates/agent_skills
+crates/agent_ui
+crates/agent_ui_benchmarks
+crates/ai_onboarding
+crates/eval_cli
+crates/eval_utils
+crates/prompt_store
+crates/sidebar
+crates/streaming_diff
+crates/web_search
+crates/web_search_providers
+crates/sandbox
+crates/sandbox_linux
+
+# model providers
+crates/anthropic
+crates/aws_http_client
+crates/bedrock
+crates/codestral
+crates/copilot
+crates/copilot_chat
+crates/copilot_ui
+crates/deepseek
+crates/google_ai
+crates/language_model
+crates/language_model_selector
+crates/language_models
+crates/language_models_cloud
+crates/llama_cpp
+crates/lmstudio
+crates/mistral
+crates/ollama
+crates/open_ai
+crates/open_router
+crates/openai_subscribed
+crates/opencode
+crates/x_ai
+crates/x_ai_subscribed
+
+# edit prediction
+crates/edit_prediction
+crates/edit_prediction_cli
+crates/edit_prediction_context
+crates/edit_prediction_metrics
+crates/edit_prediction_ui
+crates/zed/src/zed/edit_prediction_registry.rs
+
+# not needed in an editor
+crates/journal
+crates/onboarding
+crates/repl
+crates/zed/src/zed/quick_action_bar/repl_menu.rs
+
+# zed developer tools
+crates/benchmarks
+crates/component_preview
+crates/input_latency_ui
+crates/miniprofiler_ui
+crates/zed/src/visual_test_runner.rs
+crates/zed/src/zed/visual_tests.rs
+crates/zed/src/screenshot.rs
+
+# settings pages for the above
+crates/settings_ui/src/components/ollama_model_picker.rs
+crates/settings_ui/src/pages/audio_input_output_setup.rs
+crates/settings_ui/src/pages/audio_test_window.rs
+crates/settings_ui/src/pages/edit_prediction_provider_setup.rs
+crates/settings_ui/src/pages/external_agents_page.rs
+crates/settings_ui/src/pages/feature_flags.rs
+crates/settings_ui/src/pages/llm_providers_page.rs
+crates/settings_ui/src/pages/mcp_servers_page.rs
+crates/settings_ui/src/pages/sandbox_settings.rs
+crates/settings_ui/src/pages/skill_creator.rs
+crates/settings_ui/src/pages/skills_setup.rs
+crates/settings_ui/src/pages/tool_permissions_setup.rs
+
+# only call and agent sounds
+assets/sounds
