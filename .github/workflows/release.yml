@@ -1,0 +1,30 @@
+# push a tag such as v1.34.0 to build and publish it. installed copies update from here.
+name: release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - name: free disk space
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+      - run: ./prepare.sh
+      - run: script/linux
+        working-directory: zed
+      - name: bundle
+        working-directory: zed
+        run: |
+          source ../upstream.conf
+          export ZEDIUM_RELEASE_REPO
+          script/bundle-linux --skip-sentry
+          mv target/release/zed-linux-x86_64.tar.gz ../zedium-linux-x86_64.tar.gz
+      - run: gh release create "$GITHUB_REF_NAME" zedium-linux-x86_64.tar.gz --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
