@@ -1,0 +1,172 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "binh.buidang" <dangbinh4869@gmail.com>
+Date: Wed, 30 Dec 2026 15:37:35 +0000
+Subject: [PATCH] leave the ssh server out of the bundles
+
+---
+ script/bundle-linux | 35 +----------------------------------
+ script/bundle-mac   | 26 +-------------------------
+ 2 files changed, 2 insertions(+), 59 deletions(-)
+
+diff --git a/script/bundle-linux b/script/bundle-linux
+index 3fa0a6d1982c1723de92a6dec09ddc98f37f6791..c78267eee02aaecbbc83f3ee2f7a7c3b73d45d68 100755
+--- a/script/bundle-linux
++++ b/script/bundle-linux
+@@ -99,20 +99,9 @@ commit=$(git rev-parse HEAD | cut -c 1-7)
+ version_info=$(rustc --version --verbose)
+ host_line=$(echo "$version_info" | grep host)
+ target_triple=${host_line#*: }
+-musl_triple=${target_triple%-gnu}-musl
+-remote_server_triple=${REMOTE_SERVER_TARGET:-"${musl_triple}"}
+-rustup_installed=false
+-if command -v rustup >/dev/null 2>&1; then
+-    rustup_installed=true
+-fi
+-
+ # Generate the licenses first, so they can be baked into the binaries
+ script/generate-licenses
+ 
+-if "$rustup_installed"; then
+-    rustup target add "$remote_server_triple"
+-fi
+-
+ export CC=${CC:-$(which clang)}
+ lld=${LLD:-$("$CC" -print-prog-name=ld.lld)}
+ if [[ "$lld" != /* || ! -x "$lld" ]]; then
+@@ -128,14 +117,6 @@ fi
+ # Build binary in release mode
+ cargo --config .cargo/bundle-config.toml rustc --release --target "${target_triple}" --package zed --bin zedium -- -C linker="$CC" -C llvm-args=-addrsig -C link-arg=-fuse-ld=lld -C link-arg=--ld-path="$lld" -C link-arg=-Wl,--icf=safe
+ cargo --config .cargo/bundle-config.toml build --release --target "${target_triple}" --package cli
+-# Build remote_server in separate invocation to prevent feature unification from other crates
+-# from influencing dynamic libraries required by it.
+-if [[ "$remote_server_triple" == "$musl_triple" ]]; then
+-    musl_cc_var="CC_$(echo "$remote_server_triple" | tr '-' '_')"
+-    export "$musl_cc_var"=musl-gcc
+-fi
+-cargo --config .cargo/bundle-config.toml build --release --target "${remote_server_triple}" --package remote_server
+-
+ if ! "$skip_sentry"; then
+     echo "Uploading zed debug symbols to sentry..."
+     # Sentry needs the full ELF for .eh_frame unwinding, not just the debug
+@@ -143,8 +124,7 @@ if ! "$skip_sentry"; then
+     for attempt in 1 2 3; do
+         echo "Attempting sentry upload (attempt $attempt/3)..."
+         if sentry-cli debug-files upload --include-sources --wait -p zed -o zed-dev \
+-            "${target_dir}/${target_triple}"/release/zedium \
+-            "${target_dir}/${remote_server_triple}"/release/remote-server; then
++            "${target_dir}/${target_triple}"/release/zedium; then
+             echo "Sentry upload successful on attempt $attempt"
+             break
+         fi
+@@ -163,16 +143,6 @@ fi
+ # We use llvm-objcopy because GNU objcopy on older distros (e.g. Ubuntu 20.04)
+ # doesn't understand CREL sections produced by newer LLVM.
+ llvm-objcopy --only-keep-debug "${target_dir}/${target_triple}/release/zedium" "${target_dir}/${target_triple}/release/zedium.dbg"
+-llvm-objcopy --only-keep-debug "${target_dir}/${remote_server_triple}/release/remote-server" "${target_dir}/${remote_server_triple}/release/remote-server.dbg"
+-
+-# Ensure that remote_server does not depend on libssl nor libcrypto, as we got rid of these deps.
+-if ldd "${target_dir}/${remote_server_triple}/release/remote-server" | grep -q 'libcrypto\|libssl'; then
+-    if [[ "$remote_server_triple" == *-musl ]]; then
+-        echo "Error: remote_server still depends on libssl or libcrypto" && exit 1
+-    else
+-        echo "Info: Using non-musl remote-server build."
+-    fi
+-fi
+ 
+ suffix=""
+ if [ "$channel" != "stable" ]; then
+@@ -190,7 +160,6 @@ zed_dir="${temp_dir}/zedium$suffix.app"
+ mkdir -p "${zed_dir}/bin" "${zed_dir}/libexec"
+ llvm-objcopy --strip-unneeded "${target_dir}/${target_triple}/release/zedium" "${zed_dir}/libexec/zedium-editor"
+ llvm-objcopy --strip-debug --discard-all "${target_dir}/${target_triple}/release/cli" "${zed_dir}/bin/zedium"
+-llvm-objcopy --strip-debug --discard-all "${target_dir}/${remote_server_triple}/release/remote-server" "${temp_dir}/remote_server"
+ 
+ # Libs
+ # Bundle libstdc++ so older supported systems can run binaries built with our
+@@ -250,5 +219,3 @@ rm -rf "${archive}"
+ remove_match="zed(-[a-zA-Z0-9]+)?-linux-$(uname -m)\.tar\.gz"
+ ls "${target_dir}/release" | grep -E ${remove_match} | xargs -d "\n" -I {} rm -f "${target_dir}/release/{}" || true
+ tar -czvf "${target_dir}/release/$archive" -C ${temp_dir} "zedium$suffix.app"
+-
+-gzip -f --stdout --best "${temp_dir}/remote_server" > "${target_dir}/zed-remote-server-linux-${arch}.gz"
+diff --git a/script/bundle-mac b/script/bundle-mac
+index 4f39b4b622be54a19ef5323fb54f5b23b9a1a981..abcd89c6ba3b4a50d70022b760c4d589ddc081c6 100755
+--- a/script/bundle-mac
++++ b/script/bundle-mac
+@@ -5,7 +5,6 @@ source script/lib/blob-store.sh
+ 
+ build_flag="--release"
+ zed_features=""
+-remote_server_features=""
+ target_dir="release"
+ open_result=false
+ local_install=false
+@@ -36,7 +35,6 @@ do
+             export CARGO_INCREMENTAL=true
+             build_flag="";
+             zed_features="--features util/debug-embed"
+-            remote_server_features="--features debug-embed"
+             target_dir="debug"
+             ;;
+         i) local_install=true;;
+@@ -111,9 +109,6 @@ if [[ "$target_dir" = "release" ]]; then
+ else
+     cargo --config .cargo/bundle-config.toml build ${build_flag} ${zed_features} --package zed --package cli --target $target_triple
+ fi
+-# Build remote_server in separate invocation to prevent feature unification from other crates
+-# from influencing dynamic libraries required by it.
+-cargo --config .cargo/bundle-config.toml build ${build_flag} ${remote_server_features} --package remote_server --target $target_triple
+ 
+ echo "Creating application bundle"
+ pushd crates/zed
+@@ -313,15 +308,6 @@ function sign_app_binaries() {
+     fi
+ }
+ 
+-function sign_binary() {
+-    local binary_path=$1
+-
+-    if [[ $can_code_sign = true ]]; then
+-        echo "Code signing executable $binary_path"
+-        /usr/bin/codesign --deep --force --timestamp --options runtime --entitlements crates/zed/resources/zed.entitlements --sign "$IDENTITY" "${binary_path}" -v
+-    fi
+-}
+-
+ debug_symbols_extracted=false
+ function extract_debug_symbols() {
+     if [ "$debug_symbols_extracted" = true ]; then
+@@ -333,11 +319,6 @@ function extract_debug_symbols() {
+         cat target/dsymutil.log
+         exit 1
+     fi
+-    if ! dsymutil --flat "target/${target_triple}/${target_dir}/remote-server" 2> target/dsymutil.log; then
+-        echo "dsymutil failed"
+-        cat target/dsymutil.log
+-        exit 1
+-    fi
+ }
+ 
+ function upload_debug_symbols() {
+@@ -350,8 +331,7 @@ function upload_debug_symbols() {
+         for attempt in 1 2 3; do
+             echo "Sentry upload attempt $attempt..."
+             if sentry-cli debug-files upload --include-sources --wait -p zed -o zed-dev \
+-                "target/${target_triple}/${target_dir}/zedium.dwarf" \
+-                "target/${target_triple}/${target_dir}/remote-server.dwarf"; then
++                "target/${target_triple}/${target_dir}/zedium.dwarf"; then
+                 break
+             else
+                 echo "Sentry upload failed on attempt $attempt"
+@@ -375,12 +355,8 @@ if [[ "$target_dir" == "release" && "$local_install" != true ]]; then
+     extract_debug_symbols
+     strip -x "target/${target_triple}/${target_dir}/zedium"
+     strip -x "target/${target_triple}/${target_dir}/cli"
+-    strip -x "target/${target_triple}/${target_dir}/remote-server"
+ fi
+ 
+ cp target/${target_triple}/${target_dir}/zedium "${app_path}/Contents/MacOS/zedium"
+ cp target/${target_triple}/${target_dir}/cli "${app_path}/Contents/MacOS/cli"
+ sign_app_binaries
+-
+-sign_binary "target/$target_triple/release/remote-server"
+-gzip -f --stdout --best target/$target_triple/release/remote-server > target/zed-remote-server-macos-$arch_suffix.gz
