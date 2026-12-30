@@ -1,3 +1,5 @@
+<img src="icon/zedium.svg" width="96" alt="">
+
 # zedium
 
 [Zed](https://github.com/zed-industries/zed) without telemetry, AI and collaboration.

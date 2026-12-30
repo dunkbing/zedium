@@ -60,6 +60,12 @@ done < remove.txt
 python3 -I tools/prune_workspace.py zed
 python3 -I tools/prune_keymaps.py zed
 python3 -I tools/rename.py zed
+for channel in "" -dev -nightly -preview; do
+  cp icon/512.png "zed/crates/zed/resources/app-icon$channel.png"
+  cp icon/1024.png "zed/crates/zed/resources/app-icon$channel@2x.png"
+  cp icon/zedium.ico "zed/crates/zed/resources/windows/app-icon$channel.ico"
+done
+cp icon/logo.svg zed/assets/images/zed_logo.svg
 
 # 2. swap crates for stubs with the same name and the same api
 for stub in stubs/*/; do
