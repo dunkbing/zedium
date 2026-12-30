@@ -4,6 +4,16 @@
 
 [Zed](https://github.com/zed-industries/zed) without telemetry, AI and collaboration.
 
+## Install
+
+Linux and macOS:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/dunkbing/zedium/main/install.sh | sh
+```
+
+Windows: get the installer from [Releases](https://github.com/dunkbing/zedium/releases).
+
 ## Build
 
 Install [Zed's build dependencies](https://zed.dev/docs/development), then:
