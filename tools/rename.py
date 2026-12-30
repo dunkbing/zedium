@@ -16,7 +16,15 @@ EDITOR = (r"\bzed-editor\b", "zedium-editor")
 EDITS = {
     "crates/paths/src/paths.rs": [(r'(APP_NAME: &str = )"Zed"', r'\1"Zedium"')],
     "crates/release_channel/src/lib.rs": [IDS, ("ZedIndustries\\.Zed", "Zedium"), ("Zed-Editor-", "Zedium-Editor-"), WORD],
-    "crates/zed/Cargo.toml": [IDS, (r'(default-run = |\[\[bin\]\]\nname = )"zed"', r'\1"zedium"'), (r'(\nname = )"Zed\b', r'\1"Zedium')],
+    "crates/zed/Cargo.toml": [IDS, (r'(default-run = |\[\[bin\]\]\nname = )"zed"', r'\1"zedium"'), (r'(\nname = )"Zed\b', r'\1"Zedium'),
+        # leave zed:// links to a normal zed
+        (r'osx_url_schemes = \["zed"\]\n', "")],
+    "crates/zed/resources/info/Permissions.plist": [WORD],
+    "crates/zed/resources/info/DocumentTypes.plist": [WORD],
+    "crates/util/src/util.rs": [(r"\bZed( as root|\.\n       It is)", r"Zedium\1")],
+    "crates/system_specs/src/system_specs.rs": [('"Zed: v', '"Zedium: v')],
+    "crates/managed_resources/src/managed_resources.rs": [("permission for Zed ", "permission for Zedium ")],
+    "crates/debugger_ui/src/session/running.rs": [("Zed cannot determine", "Zedium cannot determine")],
     "crates/zed/src/main.rs": [(r"dev\.zed\.Oops", APP_ID + ".Oops"), WORD],
     "crates/zed/src/zed.rs": [WORD],
     "crates/zed/src/watcher_debug.rs": [WORD],
@@ -37,7 +45,7 @@ EDITS = {
     "crates/auto_update/src/auto_update.rs": [
         EDITOR, (r'"zed\{\}\.app"', '"zedium{}.app"'), ("zed-auto-update", "zedium-auto-update"), WORD],
     "crates/cli/src/main.rs": [
-        IDS, EDITOR, WORD, (r'"\./zed"', '"./zedium"'), (r"\.\./lib/zed/", "../lib/zedium/"),
+        IDS, EDITOR, WORD, ("Contents/MacOS/zed\\b", "Contents/MacOS/zedium"), (r'"\./zed"', '"./zedium"'), (r"\.\./lib/zed/", "../lib/zedium/"),
         (r'(    name = |once\(OsString::from\(|join\("bin"\)\.join\()"zed"', r'\1"zedium"'),
         (r'"zed (--existing|--classic|<path>)"', r'"zedium \1"')],
     "crates/zed/resources/zed.desktop.in": [
