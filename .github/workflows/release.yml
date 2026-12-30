@@ -10,6 +10,11 @@ on:
 permissions:
   contents: write
 
+env:
+  CARGO_INCREMENTAL: 0
+  # it would only be stripped
+  CARGO_PROFILE_RELEASE_DEBUG: "false"
+
 jobs:
   linux:
     runs-on: ubuntu-22.04
@@ -27,6 +32,9 @@ jobs:
       - run: ./prepare.sh
       - run: script/linux
         working-directory: zed
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.8.2
       - name: bundle
         working-directory: zed
         run: |
@@ -52,6 +60,9 @@ jobs:
       - uses: actions/checkout@v4
       - run: ./prepare.sh
       - run: xcodebuild -downloadComponent MetalToolchain
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.8.2
       # signs and notarizes when the secrets are set, else signs ad hoc
       - name: bundle
         working-directory: zed
@@ -87,8 +98,6 @@ jobs:
   windows:
     runs-on: windows-2022
     timeout-minutes: 360
-    env:
-      CARGO_INCREMENTAL: 0
     steps:
       - name: keep line endings and long paths
         run: |
@@ -97,6 +106,9 @@ jobs:
       - uses: actions/checkout@v4
       - run: ./prepare.sh
         shell: bash
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.8.2
       # not signed, so windows warns about an unknown publisher
       - name: bundle
         working-directory: zed

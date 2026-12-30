@@ -7,12 +7,25 @@ on:
 permissions:
   contents: read
 
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: "false"
+
 jobs:
   check:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - run: ./prepare.sh
+      # compiled dependencies. they only change with zed's lock file and toolchain
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            zed/target
+          key: check-${{ hashFiles('zed/Cargo.lock', 'zed/rust-toolchain.toml', 'remove.txt') }}
+          restore-keys: check-
       - run: script/linux
         working-directory: zed
       - run: cargo check -p zed -p cli -p remote_server
