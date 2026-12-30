@@ -1,8 +1,11 @@
-# push a tag such as v1.34.0 to build and publish it. installed copies update from here.
+# push a tag such as v1.34.0 to build it into a draft release. nobody gets it
+# until the draft is published on github; installed copies then update to it.
+# started by hand, it only builds.
 name: release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -13,6 +16,12 @@ jobs:
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
+      - name: check the tag
+        if: github.ref_type == 'tag'
+        run: |
+          source ./upstream.conf
+          # the updater compares the tag with the version of the app
+          [ "$GITHUB_REF_NAME" = "$ZED_TAG" ] || { echo "the tag must be $ZED_TAG" >&2; exit 1; }
       - name: free disk space
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
       - run: ./prepare.sh
@@ -25,6 +34,18 @@ jobs:
           export ZEDIUM_RELEASE_REPO
           script/bundle-linux --skip-sentry
           mv target/release/zedium-linux-x86_64.tar.gz ..
-      - run: gh release create "$GITHUB_REF_NAME" zedium-linux-x86_64.tar.gz --generate-notes
+      - name: check that it starts
+        run: |
+          tar -xzf zedium-linux-x86_64.tar.gz -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/zedium.app/bin/zedium" --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zedium-linux-x86_64
+          path: zedium-linux-x86_64.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+      - name: draft release
+        if: github.ref_type == 'tag'
+        run: gh release create "$GITHUB_REF_NAME" zedium-linux-x86_64.tar.gz --draft --verify-tag --title "Zedium ${GITHUB_REF_NAME#v}" --notes-file notes.md
         env:
           GH_TOKEN: ${{ github.token }}
