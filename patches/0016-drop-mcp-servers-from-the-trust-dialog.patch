@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "binh.buidang" <dangbinh4869@gmail.com>
+Date: Wed, 30 Dec 2026 16:09:13 +0000
+Subject: [PATCH] drop mcp servers from the trust dialog
+
+---
+ crates/workspace/src/security_modal.rs | 1 -
+ 1 file changed, 1 deletion(-)
+
+diff --git a/crates/workspace/src/security_modal.rs b/crates/workspace/src/security_modal.rs
+index 9b3d7bbccd576a2f02314cb0ca9c76d908f09700..2d6e6d3e3960832121d7618ced2df9270ce05216 100644
+--- a/crates/workspace/src/security_modal.rs
++++ b/crates/workspace/src/security_modal.rs
+@@ -204,7 +204,6 @@ impl Render for SecurityModal {
+                             .child(Label::new("Restricted Mode prevents:").color(Color::Muted))
+                             .child(ListBulletItem::new("Project settings from being applied"))
+                             .child(ListBulletItem::new("Language servers from running"))
+-                            .child(ListBulletItem::new("MCP Server integrations from installing"))
+                             .child(ListBulletItem::new("Dev containers from starting")),
+                     )
+                     .map(|this| {
