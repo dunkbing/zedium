@@ -18,11 +18,11 @@ EMPTY = re.compile(r'^  \{\n(?:    (?!"bindings")[^\n]*\n)*    "bindings": \{\n(
 
 dropped = 0
 for path in sorted((pathlib.Path(sys.argv[1]) / "assets/keymaps").rglob("*.json")):
-    text, count = BINDING.subn("", path.read_text())
+    text, count = BINDING.subn("", path.read_bytes().decode())
     left = re.search(rf"^(?!\s*//).*{ACTION}", text, re.M)
     if left:
         sys.exit(f"{path}: could not drop {left[0].strip()}")
     if count:
-        path.write_text(EMPTY.sub("", text))
+        path.write_bytes(EMPTY.sub("", text).encode())
         dropped += count
 print(f"dropped {dropped} key bindings")

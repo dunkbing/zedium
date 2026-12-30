@@ -1,0 +1,256 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "binh.buidang" <dangbinh4869@gmail.com>
+Date: Wed, 30 Dec 2026 15:26:55 +0000
+Subject: [PATCH] bundle zedium for windows
+
+---
+ crates/zed/resources/windows/zed.iss | 29 +++++------
+ crates/zed/resources/windows/zed.sh  |  4 +-
+ script/bundle-windows.ps1            | 78 +++++++++++++---------------
+ 3 files changed, 51 insertions(+), 60 deletions(-)
+
+diff --git a/crates/zed/resources/windows/zed.iss b/crates/zed/resources/windows/zed.iss
+index cdc4ed7b63a7b14535d9839f9ba689cd155a056d..82dff5e6122faaa3a4b838d11e0384028e995779 100644
+--- a/crates/zed/resources/windows/zed.iss
++++ b/crates/zed/resources/windows/zed.iss
+@@ -2,10 +2,10 @@
+ AppId={#AppId}
+ AppName={#AppName}
+ AppVerName={#AppDisplayName}
+-AppPublisher=Zed Industries
+-AppPublisherURL=https://www.zed.dev/
+-AppSupportURL=https://www.zed.dev/
+-AppUpdatesURL=https://www.zed.dev/
++AppPublisher=Zedium
++AppPublisherURL=https://github.com/dunkbing/zedium
++AppSupportURL=https://github.com/dunkbing/zedium
++AppUpdatesURL=https://github.com/dunkbing/zedium
+ DefaultGroupName={#AppName}
+ DisableProgramGroupPage=yes
+ DisableReadyPage=yes
+@@ -43,8 +43,8 @@ ArchitecturesAllowed=x64compatible
+ ArchitecturesInstallIn64BitMode=x64compatible
+ 
+ [Languages]
+-Name: "english"; MessagesFile: "compiler:Default.isl,{#ResourcesDir}\messages\en.isl"; LicenseFile: "script\terms\terms.rtf"
+-Name: "simplifiedChinese"; MessagesFile: "{#ResourcesDir}\messages\Default.zh-cn.isl,{#ResourcesDir}\messages\zh-cn.isl"; LicenseFile: "script\terms\terms.rtf"
++Name: "english"; MessagesFile: "compiler:Default.isl,{#ResourcesDir}\messages\en.isl"; LicenseFile: "LICENSE-GPL"
++Name: "simplifiedChinese"; MessagesFile: "{#ResourcesDir}\messages\Default.zh-cn.isl,{#ResourcesDir}\messages\zh-cn.isl"; LicenseFile: "LICENSE-GPL"
+ 
+ [UninstallDelete]
+ ; Delete logs
+@@ -66,7 +66,7 @@ Name: "addtopath"; Description: "{cm:AddToPath}"; GroupDescription: "{cm:Other}"
+ Name: "{app}"; AfterInstall: DisableAppDirInheritance
+ 
+ [Files]
+-Source: "{#ResourcesDir}\Zed.exe"; DestDir: "{code:GetInstallDir}"; Flags: ignoreversion
++Source: "{#ResourcesDir}\Zedium.exe"; DestDir: "{code:GetInstallDir}"; Flags: ignoreversion
+ Source: "{#ResourcesDir}\bin\*"; DestDir: "{code:GetInstallDir}\bin"; Flags: ignoreversion
+ Source: "{#ResourcesDir}\tools\*"; DestDir: "{app}\tools"; Flags: ignoreversion
+ #ifdef WithExplorerExtension
+@@ -288,12 +288,6 @@ Root: HKCU; Subkey: "Software\Classes\Drive\shell\{#RegValueName}\command"; Valu
+ ; Environment
+ Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{code:AddToPath|{app}\bin}"; Tasks: addtopath; Check: NeedsAddToPath(ExpandConstant('{app}\bin'))
+ 
+-; URI Scheme
+-Root: HKCU; Subkey: "Software\Classes\zed"; ValueType: "string"; ValueData: "URL:zed Protocol"; Flags: uninsdeletekey
+-Root: HKCU; Subkey: "Software\Classes\zed"; ValueType: "string"; ValueName: "URL Protocol"; ValueData: ""
+-Root: HKCU; Subkey: "Software\Classes\zed\DefaultIcon"; ValueType: "string"; ValueData: """{app}\{#AppExeName}.exe"",-1"
+-Root: HKCU; Subkey: "Software\Classes\zed\shell\open\command"; ValueType: "string"; ValueData: """{app}\Zed.exe"" ""%1"""
+-
+ [Code]
+ function NeedsTextType(Extension: String): Boolean;
+ begin
+@@ -308,16 +302,17 @@ end;
+ 
+ function IsWindows11OrLater(): Boolean;
+ begin
++#ifdef WithExplorerExtension
+   Result := (GetWindowsVersion >= $0A0055F0);
++#else
++  // Without the extension, use the classic menu entries on Windows 11 too.
++  Result := False;
++#endif
+ end;
+ 
+ function CanAddContextMenu(): Boolean;
+ begin
+-#ifdef WithExplorerExtension
+   Result := True;
+-#else
+-  Result := not IsWindows11OrLater;
+-#endif
+ end;
+ 
+ // https://stackoverflow.com/a/23838239/261019
+diff --git a/crates/zed/resources/windows/zed.sh b/crates/zed/resources/windows/zed.sh
+index 734b1a7eb00dc304786a58674171fdb5872b90c8..7c7f4b092ada377a7ca08e4cf5e9272ce86f8f99 100644
+--- a/crates/zed/resources/windows/zed.sh
++++ b/crates/zed/resources/windows/zed.sh
+@@ -17,9 +17,9 @@ if [ $IN_WSL = true ]; then
+     if [ -z "$WSL_USER" ]; then
+         WSL_USER="$USERNAME"
+     fi
+-    "$ZED_PATH/zed.exe" --wsl "$WSL_USER@$WSL_DISTRO_NAME" "$@"
++    "$ZED_PATH/zedium.exe" --wsl "$WSL_USER@$WSL_DISTRO_NAME" "$@"
+     exit $?
+ else
+-    "$ZED_PATH/zed.exe" "$@"
++    "$ZED_PATH/zedium.exe" "$@"
+     exit $?
+ fi
+diff --git a/script/bundle-windows.ps1 b/script/bundle-windows.ps1
+index ae8bd78aea253659e461a09d2c4804df13b7136b..dc6fcb7375752b89a47532e23edd3806d1aa247d 100644
+--- a/script/bundle-windows.ps1
++++ b/script/bundle-windows.ps1
+@@ -41,7 +41,8 @@ function Get-VSArch {
+ }
+ 
+ Push-Location
+-& "C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\Launch-VsDevShell.ps1" -Arch (Get-VSArch -Arch $Architecture) -HostArch (Get-VSArch -Arch $OSArchitecture)
++$vsDevShell = Resolve-Path "C:\Program Files\Microsoft Visual Studio\2022\*\Common7\Tools\Launch-VsDevShell.ps1" | Select-Object -First 1
++& $vsDevShell -Arch (Get-VSArch -Arch $Architecture) -HostArch (Get-VSArch -Arch $OSArchitecture)
+ Pop-Location
+ 
+ $target = "$Architecture-pc-windows-msvc"
+@@ -57,52 +58,53 @@ if ($Help) {
+ }
+ 
+ Push-Location -Path crates/zed
++# The Windows 11 menu extension needs a signed package, so $explorerCommandClsid stays empty.
+ $channel = Get-Content "RELEASE_CHANNEL"
+ $env:ZED_RELEASE_CHANNEL = $channel
+ $env:RELEASE_CHANNEL = $channel
+ Pop-Location
+ 
+-$appExeName = "Zed"
+-$appSetupName = "Zed-$Architecture"
++$appExeName = "Zedium"
++$appSetupName = "zedium-windows-$Architecture"
+ switch ($channel) {
+     "stable" {
+-        $appId = "{{2DB0DA96-CA55-49BB-AF4F-64AF36A86712}"
++        $appId = "{{1C6D2B0E-6F0B-4B6E-9B58-6E2A7B0B7D51}"
+         $appIconName = "app-icon"
+-        $appName = "Zed"
+-        $appMutex = "Zed-Stable-Instance-Mutex"
+-        $regValueName = "Zed"
+-        $appUserId = "ZedIndustries.Zed"
+-        $appShellNameShort = "&Zed"
+-        $explorerCommandClsid = "6a1f6b13-3b82-48a1-9e06-7bb0a6d0bffd"
++        $appName = "Zedium"
++        $appMutex = "Zedium-Editor-Stable-Instance-Mutex"
++        $regValueName = "Zedium"
++        $appUserId = "Zedium"
++        $appShellNameShort = "&Zedium"
++        $explorerCommandClsid = $null
+     }
+     "preview" {
+-        $appId = "{{F70E4811-D0E2-4D88-AC99-D63752799F95}"
++        $appId = "{{5E0B5B0D-9C2F-4F0A-8E55-0C2D7A4F9A62}"
+         $appIconName = "app-icon-preview"
+-        $appName = "Zed Preview"
+-        $appMutex = "Zed-Preview-Instance-Mutex"
+-        $regValueName = "ZedPreview"
+-        $appUserId = "ZedIndustries.Zed.Preview"
+-        $appShellNameShort = "&Zed Preview"
+-        $explorerCommandClsid = "af8e85ea-fb20-4db2-93cf-56513c1ec697"
++        $appName = "Zedium Preview"
++        $appMutex = "Zedium-Editor-Preview-Instance-Mutex"
++        $regValueName = "ZediumPreview"
++        $appUserId = "Zedium.Preview"
++        $appShellNameShort = "&Zedium Preview"
++        $explorerCommandClsid = $null
+     }
+     "nightly" {
+-        $appId = "{{1BDB21D3-14E7-433C-843C-9C97382B2FE0}"
++        $appId = "{{A9D3F8C4-27B1-4C3E-B0A7-3F61D28E5C73}"
+         $appIconName = "app-icon-nightly"
+-        $appName = "Zed Nightly"
+-        $appMutex = "Zed-Nightly-Instance-Mutex"
+-        $regValueName = "ZedNightly"
+-        $appUserId = "ZedIndustries.Zed.Nightly"
+-        $appShellNameShort = "&Zed Nightly"
+-        $explorerCommandClsid = "266f2cfe-1653-42af-b55c-fe3590c83871"
++        $appName = "Zedium Nightly"
++        $appMutex = "Zedium-Editor-Nightly-Instance-Mutex"
++        $regValueName = "ZediumNightly"
++        $appUserId = "Zedium.Nightly"
++        $appShellNameShort = "&Zedium Nightly"
++        $explorerCommandClsid = $null
+     }
+     "dev" {
+-        $appId = "{{8357632E-24A4-4F32-BA97-E575B4D1FE5D}"
++        $appId = "{{C47E1F92-58D6-49AB-93F2-B80E6D1A7F84}"
+         $appIconName = "app-icon-dev"
+-        $appName = "Zed Dev"
+-        $appMutex = "Zed-Dev-Instance-Mutex"
+-        $regValueName = "ZedDev"
+-        $appUserId = "ZedIndustries.Zed.Dev"
+-        $appShellNameShort = "&Zed Dev"
++        $appName = "Zedium Dev"
++        $appMutex = "Zedium-Editor-Dev-Instance-Mutex"
++        $regValueName = "ZediumDev"
++        $appUserId = "Zedium.Dev"
++        $appShellNameShort = "&Zedium Dev"
+         $explorerCommandClsid = $null
+     }
+     default { throw "Can't bundle installer for $channel." }
+@@ -161,7 +163,7 @@ function BuildZedAndItsFriends {
+     Write-Output "Building Zed and its friends, for channel: $channel"
+     # Build zed.exe, cli.exe and auto-update-helper.exe
+     cargo --config .cargo/bundle-config.toml build --release --package zed --package cli --package auto_update_helper --target $target
+-    Copy-Item -Path ".\$CargoOutDir\zed.exe" -Destination "$innoDir\Zed.exe" -Force
++    Copy-Item -Path ".\$CargoOutDir\zedium.exe" -Destination "$innoDir\Zedium.exe" -Force
+     Copy-Item -Path ".\$CargoOutDir\cli.exe" -Destination "$innoDir\cli.exe" -Force
+     Copy-Item -Path ".\$CargoOutDir\auto-update-helper.exe" -Destination "$innoDir\auto_update_helper.exe" -Force
+ }
+@@ -256,7 +258,7 @@ function SignZedAndItsFriends {
+         return
+     }
+ 
+-    $files = "$innoDir\Zed.exe,$innoDir\cli.exe,$innoDir\auto_update_helper.exe"
++    $files = "$innoDir\Zedium.exe,$innoDir\cli.exe,$innoDir\auto_update_helper.exe"
+     if ($explorerCommandClsid) {
+         $files += ",$innoDir\appx\explorer_command.dll,$innoDir\appx\Zed.appx"
+     }
+@@ -271,8 +273,8 @@ function DownloadConpty {
+ }
+ 
+ function CollectFiles {
+-    Move-Item -Path "$innoDir\cli.exe" -Destination "$innoDir\bin\zed.exe" -Force
+-    Move-Item -Path "$innoDir\zed.sh" -Destination "$innoDir\bin\zed" -Force
++    Move-Item -Path "$innoDir\cli.exe" -Destination "$innoDir\bin\zedium.exe" -Force
++    Move-Item -Path "$innoDir\zed.sh" -Destination "$innoDir\bin\zedium" -Force
+     Move-Item -Path "$innoDir\auto_update_helper.exe" -Destination "$innoDir\tools\auto_update_helper.exe" -Force
+     if($Architecture -eq "aarch64") {
+         New-Item -Type Directory -Path "$innoDir\arm64" -Force
+@@ -353,27 +355,21 @@ CheckEnvironmentVariables
+ PrepareForBundle
+ GenerateLicenses
+ BuildZedAndItsFriends
+-BuildRemoteServer
+ if ($explorerCommandClsid) {
+     cargo --config .cargo/bundle-config.toml build --release --features $channel --no-default-features --package explorer_command --target $target
+     MakeAppx
+     Copy-Item -Path ".\$CargoOutDir\explorer_command.dll" -Destination "$innoDir\appx\explorer_command.dll" -Force
+ }
+ SignZedAndItsFriends
+-ZipZedAndItsFriendsDebug
+ DownloadConpty
+ CollectFiles
+ BuildInstaller
+ 
+-if($env:CI) {
+-    UploadToSentry
+-}
+-
+ if ($buildSuccess) {
+     Write-Output "Build successful"
+     if ($Install) {
+         Write-Output "Installing Zed..."
+-        Start-Process -FilePath "$env:ZED_WORKSPACE/target/ZedEditorUserSetup-x64-$env:RELEASE_VERSION.exe"
++        Start-Process -FilePath "$env:ZED_WORKSPACE/target/$appSetupName.exe"
+     }
+     exit 0
+ }

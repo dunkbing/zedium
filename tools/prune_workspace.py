@@ -11,7 +11,7 @@ root = pathlib.Path(sys.argv[1])
 manifest = root / "Cargo.toml"
 gone = set()
 out = []
-for line in manifest.read_text().splitlines(keepends=True):
+for line in manifest.read_bytes().decode().splitlines(keepends=True):
     member = re.match(r'\s*"((?:crates|tooling)/[^"*]+)",?\s*$', line)
     if member and not (root / member[1]).is_dir():
         continue
@@ -45,10 +45,10 @@ def prune(lines):
     return kept
 
 
-manifest.write_text("".join(prune(out)))
+manifest.write_bytes("".join(prune(out)).encode())
 for path in sorted(root.glob("crates/*/Cargo.toml")) + sorted(root.glob("tooling/*/Cargo.toml")):
-    before = path.read_text()
+    before = path.read_bytes().decode()
     after = "".join(prune(before.splitlines(keepends=True)))
     if after != before:
-        path.write_text(after)
+        path.write_bytes(after.encode())
 print(f"dropped {len(gone)} crates from the workspace")

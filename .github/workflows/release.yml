@@ -36,8 +36,8 @@ jobs:
           mv target/release/zedium-linux-x86_64.tar.gz ..
       - name: check that it starts
         run: |
-          tar -xzf zedium-linux-x86_64.tar.gz -C "$RUNNER_TEMP"
-          "$RUNNER_TEMP/zedium.app/bin/zedium" --version
+          ZEDIUM_BUNDLE_PATH=zedium-linux-x86_64.tar.gz ./install.sh
+          ~/.local/bin/zedium --version
       - uses: actions/upload-artifact@v4
         with:
           name: zedium-linux-x86_64
@@ -84,9 +84,50 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 360
+    env:
+      CARGO_INCREMENTAL: 0
+    steps:
+      - name: keep line endings and long paths
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.longpaths true
+      - uses: actions/checkout@v4
+      - run: ./prepare.sh
+        shell: bash
+      # not signed, so windows warns about an unknown publisher
+      - name: bundle
+        working-directory: zed
+        shell: pwsh
+        run: |
+          $env:ZEDIUM_RELEASE_REPO = bash -c 'source ../upstream.conf; echo $ZEDIUM_RELEASE_REPO'
+          script/bundle-windows.ps1 -Architecture x86_64
+          Move-Item target/zedium-windows-x86_64.exe ..
+      - name: check that it installs, starts and uninstalls
+        shell: pwsh
+        run: |
+          $app = "$env:RUNNER_TEMP\Zedium"
+          $setup = Start-Process ./zedium-windows-x86_64.exe -ArgumentList '/verysilent', "/dir=$app" -Wait -PassThru
+          if ($setup.ExitCode) { throw "setup failed: $($setup.ExitCode)" }
+          & "$app\bin\zedium.exe" --version
+          $editor = Start-Process "$app\Zedium.exe" -ArgumentList '--user-data-dir', "$env:RUNNER_TEMP\data" -PassThru
+          Start-Sleep 20
+          if ($editor.HasExited) { throw "it stopped with $($editor.ExitCode)" }
+          Stop-Process -Id $editor.Id
+          Start-Process "$app\unins000.exe" -ArgumentList '/verysilent' -Wait
+          if (Test-Path "$app\Zedium.exe") { throw "it is still installed" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zedium-windows-x86_64
+          path: zedium-windows-x86_64.exe
+          compression-level: 0
+          if-no-files-found: error
+
   draft:
     if: github.ref_type == 'tag'
-    needs: [linux, macos]
+    needs: [linux, macos, windows]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

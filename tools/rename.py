@@ -10,6 +10,7 @@ import sys
 APP_ID = "io.github.dunkbing.Zedium"
 # the word in visible text, but not in names of others or of windows/macos files
 WORD = (r"\bZed\b(?! Industries| AI\b|\.exe|\.dmg)", "Zedium")
+EXE = (r"\bZed\.exe\b", "Zedium.exe")
 IDS = (r"\bdev\.zed\.Zed\b", APP_ID)
 EDITOR = (r"\bzed-editor\b", "zedium-editor")
 
@@ -43,9 +44,15 @@ EDITS = {
     "crates/settings_ui/src/page_data.rs": [WORD],
     "crates/install_cli/src/install_cli_binary.rs": [WORD, ("/usr/local/bin/zed\\b", "/usr/local/bin/zedium"), ("`zed`", "`zedium`")],
     "crates/auto_update/src/auto_update.rs": [
-        EDITOR, (r'"zed\{\}\.app"', '"zedium{}.app"'), ("zed-auto-update", "zedium-auto-update"), WORD],
+        EDITOR, (r'"zed\{\}\.app"', '"zedium{}.app"'), ("zed-auto-update", "zedium-auto-update"), EXE, WORD],
+    "crates/auto_update_helper/src/auto_update_helper.rs": [EXE, WORD],
+    "crates/auto_update_helper/src/appx.rs": [("ZedIndustries\\.Zed", "Zedium")],
+    "crates/auto_update_helper/src/dialog.rs": [WORD],
+    "crates/auto_update_helper/src/updater.rs": [EXE, (r"(\bbin(?:/|\\\\?))zed\b", r"\1zedium"), WORD],
+    "crates/explorer_command/src/explorer_command.rs": [EXE],
+    "crates/windows_resources/src/windows_resources.rs": [('"CompanyName", "Zed Industries, Inc\\.', '"CompanyName", "Zedium'), (r'"Zed\b', '"Zedium')],
     "crates/cli/src/main.rs": [
-        IDS, EDITOR, WORD, ("Contents/MacOS/zed\\b", "Contents/MacOS/zedium"), (r'"\./zed"', '"./zedium"'), (r"\.\./lib/zed/", "../lib/zedium/"),
+        IDS, EDITOR, WORD, EXE, (r"\./zed\.exe", "./zedium.exe"), ("Contents/MacOS/zed\\b", "Contents/MacOS/zedium"), (r'"\./zed"', '"./zedium"'), (r"\.\./lib/zed/", "../lib/zedium/"),
         (r'(    name = |once\(OsString::from\(|join\("bin"\)\.join\()"zed"', r'\1"zedium"'),
         (r'"zed (--existing|--classic|<path>)"', r'"zedium \1"')],
     "crates/zed/resources/zed.desktop.in": [
@@ -71,10 +78,10 @@ EDITS = {
 
 for name, edits in EDITS.items():
     path = pathlib.Path(sys.argv[1]) / name
-    text = path.read_text()
+    text = path.read_bytes().decode()
     for pattern, new in edits:
         text, count = re.subn(pattern, new, text)
         if not count and pattern != WORD[0]:
             sys.exit(f"{name}: nothing matches {pattern}")
-    path.write_text(text)
+    path.write_bytes(text.encode())
 print(f"renamed the app in {len(EDITS)} files")
