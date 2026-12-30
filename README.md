@@ -14,7 +14,7 @@ Install [Zed's build dependencies](https://zed.dev/docs/development), then:
 ./build.sh
 ```
 
-The binaries end up in `target/release/`.
+The app is `target/release/zedium`.
 
 ## Change something
 

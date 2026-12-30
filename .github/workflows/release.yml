@@ -24,7 +24,7 @@ jobs:
           source ../upstream.conf
           export ZEDIUM_RELEASE_REPO
           script/bundle-linux --skip-sentry
-          mv target/release/zed-linux-x86_64.tar.gz ../zedium-linux-x86_64.tar.gz
+          mv target/release/zedium-linux-x86_64.tar.gz ..
       - run: gh release create "$GITHUB_REF_NAME" zedium-linux-x86_64.tar.gz --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

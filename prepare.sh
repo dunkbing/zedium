@@ -59,6 +59,7 @@ while read -r path; do
 done < remove.txt
 python3 -I tools/prune_workspace.py zed
 python3 -I tools/prune_keymaps.py zed
+python3 -I tools/rename.py zed
 
 # 2. swap crates for stubs with the same name and the same api
 for stub in stubs/*/; do

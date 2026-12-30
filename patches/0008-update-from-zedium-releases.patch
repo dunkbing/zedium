@@ -1,12 +1,13 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: "binh.buidang" <dangbinh4869@gmail.com>
-Date: Wed, 30 Dec 2026 10:56:37 +0000
+Date: Wed, 30 Dec 2026 11:04:05 +0000
 Subject: [PATCH] update from zedium releases
 
 ---
- crates/auto_update/Cargo.toml         |   2 +
- crates/auto_update/src/auto_update.rs | 151 ++++++++++++++++++--------
- 2 files changed, 106 insertions(+), 47 deletions(-)
+ crates/auto_update/Cargo.toml          |   2 +
+ crates/auto_update/src/auto_update.rs  | 151 +++++++++++++++++--------
+ crates/title_bar/src/update_version.rs |   6 -
+ 3 files changed, 106 insertions(+), 53 deletions(-)
 
 diff --git a/crates/auto_update/Cargo.toml b/crates/auto_update/Cargo.toml
 index eeeb37f8dbda1d80391f584dbc579fabd9f8802f..7e98a0f6fb5e19efd582645c42a9f035013b9a18 100644
@@ -29,7 +30,7 @@ index eeeb37f8dbda1d80391f584dbc579fabd9f8802f..7e98a0f6fb5e19efd582645c42a9f035
  tempfile.workspace = true
  util.workspace = true
 diff --git a/crates/auto_update/src/auto_update.rs b/crates/auto_update/src/auto_update.rs
-index d3825d3f0f95d85ef18ce80a9cea40a62c03b958..0006fac53834cd25cfd0491894be0c2fd3934620 100644
+index c196876d34d09a18d781f7e688fc27f0d83bd6b1..70b490bdd54fd7605d47dc218c94bfbc8874521d 100644
 --- a/crates/auto_update/src/auto_update.rs
 +++ b/crates/auto_update/src/auto_update.rs
 @@ -6,12 +6,14 @@ use gpui::{
@@ -313,3 +314,26 @@ index d3825d3f0f95d85ef18ce80a9cea40a62c03b958..0006fac53834cd25cfd0491894be0c2f
          };
  
          let reported = Rc::new(std::cell::RefCell::new(Vec::<Option<f32>>::new()));
+diff --git a/crates/title_bar/src/update_version.rs b/crates/title_bar/src/update_version.rs
+index cf4ac9d8489fd72ddfefdde90ff392d87ed8b0b4..9c4a35079ccd5a7fb4a2e4aeaa32928d66f0cd2b 100644
+--- a/crates/title_bar/src/update_version.rs
++++ b/crates/title_bar/src/update_version.rs
+@@ -1,7 +1,5 @@
+-use std::sync::Arc;
+ use std::time::Duration;
+ 
+-use anyhow::anyhow;
+ use auto_update::{AutoUpdateEvent, AutoUpdateStatus, AutoUpdater, UpdateCheckType};
+ use gpui::{Empty, Render, Task};
+ use semver::Version;
+@@ -72,10 +70,6 @@ impl UpdateVersion {
+         self._up_to_date_timer = None;
+     }
+ 
+-    pub fn show_update_in_menu_bar(&self) -> bool {
+-        self.is_dismissed() && self.status.is_updated()
+-    }
+-
+     fn is_dismissed(&self) -> bool {
+         self.dismissed_status.as_ref() == Some(&self.status)
+     }

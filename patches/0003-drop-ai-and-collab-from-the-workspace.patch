@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: "binh.buidang" <dangbinh4869@gmail.com>
-Date: Wed, 30 Dec 2026 10:56:36 +0000
+Date: Wed, 30 Dec 2026 11:04:03 +0000
 Subject: [PATCH] drop ai and collab from the workspace
 
 ---
@@ -17,7 +17,7 @@ Subject: [PATCH] drop ai and collab from the workspace
  10 files changed, 23 insertions(+), 287 deletions(-)
 
 diff --git a/crates/cli/src/main.rs b/crates/cli/src/main.rs
-index ad7a1fac780becfa02b494efc9a08ac400150590..832fa758c4e9c72119efd02956105855b4d33f77 100644
+index b9c6430872fbb80a25a9c2e0c3e1958e0f2f40c7..236c5e818bb99b854a14b41c5ac4dcd038dfb79b 100644
 --- a/crates/cli/src/main.rs
 +++ b/crates/cli/src/main.rs
 @@ -432,9 +432,6 @@ fn parse_path_in_wsl(source: &str, wsl: &str) -> Result<String> {
@@ -558,7 +558,7 @@ index 61dc49e2d22b6f78518993262ae39b4718425970..6f926be148f70c03c8b6147680619229
  
      pub fn toggle_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
 diff --git a/crates/workspace/src/welcome.rs b/crates/workspace/src/welcome.rs
-index ea31eb484c133f18f926e95f01523cbb98b3d395..6d9ad22aa7414551a5924ad917f09993e87f47db 100644
+index 122bc4819bee35af4f05b9ff6bc678a23bb32ac3..bd935abd6d949aa1176fdec3453f8d624e529f36 100644
 --- a/crates/workspace/src/welcome.rs
 +++ b/crates/workspace/src/welcome.rs
 @@ -1,16 +1,15 @@
@@ -683,7 +683,7 @@ index ea31eb484c133f18f926e95f01523cbb98b3d395..6d9ad22aa7414551a5924ad917f09993
      }
  }
 diff --git a/crates/workspace/src/workspace.rs b/crates/workspace/src/workspace.rs
-index 36dadd80100f7dd119977b07a290c666819e72ed..2fe8c6527cb36fa30bab3f9b568758e7a1ed7a1e 100644
+index ee36e1569d052ebeaabc92701abfa0564bc45e08..44e640d84f8ad1aba22ed3db83cf3c1d56aa84a5 100644
 --- a/crates/workspace/src/workspace.rs
 +++ b/crates/workspace/src/workspace.rs
 @@ -41,7 +41,6 @@ pub use path_list::{PathList, SerializedPathList};

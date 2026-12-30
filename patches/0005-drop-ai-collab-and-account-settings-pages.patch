@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: "binh.buidang" <dangbinh4869@gmail.com>
-Date: Wed, 30 Dec 2026 10:56:37 +0000
+Date: Wed, 30 Dec 2026 11:04:04 +0000
 Subject: [PATCH] drop ai, collab and account settings pages
 
 ---
@@ -94,7 +94,7 @@ index d6bc4d0b2dab9c7c2f4a45369c1e828117b88c27..be70df9ca7ee94b8c1bb51f2e391589d
  
  impl RenderOnce for SettingsSectionHeader {
 diff --git a/crates/settings_ui/src/page_data.rs b/crates/settings_ui/src/page_data.rs
-index f5af877fca052d94920cd3c451789126c7a898be..ca1ed9c324602857ccc077b46d46f926a8c3ea72 100644
+index 65555ab2be3950a6fd3da515d3fad750b160f1bf..c0eaa72d5c2644a9cbfe10d9bc1698b08d0281dc 100644
 --- a/crates/settings_ui/src/page_data.rs
 +++ b/crates/settings_ui/src/page_data.rs
 @@ -1,7 +1,6 @@
@@ -227,7 +227,7 @@ index f5af877fca052d94920cd3c451789126c7a898be..ca1ed9c324602857ccc077b46d46f926
 -            }),
 -            SettingsPageItem::SettingItem(SettingItem {
 -                title: "Telemetry Metrics",
--                description: "Send anonymized usage data like what languages you're using Zed with.",
+-                description: "Send anonymized usage data like what languages you're using Zedium with.",
 -                field: Box::new(SettingField {
 -                    organization_override: None,
 -                    json_path: Some("telemetry.metrics"),
@@ -576,7 +576,7 @@ index f5af877fca052d94920cd3c451789126c7a898be..ca1ed9c324602857ccc077b46d46f926
 -                title: "Collaboration Panel Dock",
 -                description: "Where to dock the collaboration panel.",
 +                title: "Save Breakpoints",
-+                description: "Whether breakpoints should be reused across Zed sessions.",
++                description: "Whether breakpoints should be reused across Zedium sessions.",
                  field: Box::new(SettingField {
                      organization_override: None,
 -                    json_path: Some("collaboration_panel.dock"),
@@ -619,7 +619,7 @@ index f5af877fca052d94920cd3c451789126c7a898be..ca1ed9c324602857ccc077b46d46f926
 -                title: "Collaboration Panel Default Width",
 -                description: "Default width of the collaboration panel in pixels.",
 +                title: "Log DAP Communications",
-+                description: "Whether to log messages between active debug adapters and Zed.",
++                description: "Whether to log messages between active debug adapters and Zedium.",
                  field: Box::new(SettingField {
                      organization_override: None,
 -                    json_path: Some("collaboration_panel.dock"),
@@ -828,7 +828,7 @@ index f5af877fca052d94920cd3c451789126c7a898be..ca1ed9c324602857ccc077b46d46f926
 -            }),
 -            SettingsPageItem::SettingItem(SettingItem {
 -                title: "Save Breakpoints",
--                description: "Whether breakpoints should be reused across Zed sessions.",
+-                description: "Whether breakpoints should be reused across Zedium sessions.",
 -                field: Box::new(SettingField {
 -                    organization_override: None,
 -                    json_path: Some("debugger.save_breakpoints"),
@@ -865,7 +865,7 @@ index f5af877fca052d94920cd3c451789126c7a898be..ca1ed9c324602857ccc077b46d46f926
 -            }),
 -            SettingsPageItem::SettingItem(SettingItem {
 -                title: "Log DAP Communications",
--                description: "Whether to log messages between active debug adapters and Zed.",
+-                description: "Whether to log messages between active debug adapters and Zedium.",
 -                field: Box::new(SettingField {
 -                    organization_override: None,
 -                    json_path: Some("debugger.log_dap_communications"),
@@ -1340,7 +1340,7 @@ index f5af877fca052d94920cd3c451789126c7a898be..ca1ed9c324602857ccc077b46d46f926
 -            SettingsPageItem::SectionHeader("General"),
 -            SettingsPageItem::SettingItem(SettingItem {
 -                title: "Disable AI",
--                description: "Whether to disable all AI features in Zed.",
+-                description: "Whether to disable all AI features in Zedium.",
 -                field: Box::new(SettingField {
 -                    organization_override: None,
 -                    json_path: Some("disable_ai"),
@@ -1758,7 +1758,7 @@ index f5af877fca052d94920cd3c451789126c7a898be..ca1ed9c324602857ccc077b46d46f926
 +            SettingsPageItem::SectionHeader("Branch Picker"),
              SettingsPageItem::SettingItem(SettingItem {
 -                title: "Terminal Thread Init Command",
--                description: "Command to automatically run when Zed creates a Terminal Thread shell in the agent panel. Runs in your configured shell.",
+-                description: "Command to automatically run when Zedium creates a Terminal Thread shell in the agent panel. Runs in your configured shell.",
 +                title: "Date Style",
 +                description: "Show relative or absolute dates in the branch picker.",
                  field: Box::new(SettingField {
@@ -2038,7 +2038,7 @@ index f5af877fca052d94920cd3c451789126c7a898be..ca1ed9c324602857ccc077b46d46f926
 +            SettingsPageItem::SectionHeader("Git Commit View"),
              SettingsPageItem::SettingItem(SettingItem {
 -                title: "Auto-Generate Thread Titles",
--                description: "Whether to automatically generate a title for Zed Agent threads using the summary model. When disabled, titles are only created when manually requested.",
+-                description: "Whether to automatically generate a title for Zedium Agent threads using the summary model. When disabled, titles are only created when manually requested.",
 +                title: "Expand Description by Default",
 +                description: "Whether newly opened commit views show the full commit description.",
                  field: Box::new(SettingField {
@@ -2221,7 +2221,7 @@ index f5af877fca052d94920cd3c451789126c7a898be..ca1ed9c324602857ccc077b46d46f926
 -            title: "Configure Providers".into(),
 -            r#type: Default::default(),
 -            json_path: Some("edit_predictions.providers"),
--            description: Some("Set up different edit prediction providers in complement to Zed's built-in Zeta model.".into()),
+-            description: Some("Set up different edit prediction providers in complement to Zedium's built-in Zeta model.".into()),
 -            search_aliases: &[],
 -            in_json: false,
 -            files: USER,
@@ -2229,7 +2229,7 @@ index f5af877fca052d94920cd3c451789126c7a898be..ca1ed9c324602857ccc077b46d46f926
 -        }),
 -        SettingsPageItem::SettingItem(SettingItem {
 -            title: "Data Collection",
--            description: "Controls whether Zed may collect training data when using Zed's Edit Predictions. Data is only collected for files in projects detected as open source. The default value uses the preference previously set via the status-bar toggle, or false if no preference has been stored.",
+-            description: "Controls whether Zedium may collect training data when using Zedium's Edit Predictions. Data is only collected for files in projects detected as open source. The default value uses the preference previously set via the status-bar toggle, or false if no preference has been stored.",
 -            field: Box::new(SettingField {
 -                organization_override: Some(|org_settings| {
 -                    const DATA_COLLECTION_DISABLED: EditPredictionDataCollectionChoice = EditPredictionDataCollectionChoice::No;
@@ -2363,7 +2363,7 @@ index d1634c964701ebd2e16b8c615fd8543e1c49adbe..00000000000000000000000000000000
 -    render_web_search_tool_config, render_write_file_tool_config,
 -};
 diff --git a/crates/settings_ui/src/settings_ui.rs b/crates/settings_ui/src/settings_ui.rs
-index 82214e1116034be6e3a8f0b9053b9967e5f0ecd7..b8af8a4daae2cc838510eaca82d8c23e5daf1d9b 100644
+index 1cd3a396e95097555056251acd92d3b5d8e33074..b9a39324e4e968ff4861ace1f1c3d9d4bf3a5a00 100644
 --- a/crates/settings_ui/src/settings_ui.rs
 +++ b/crates/settings_ui/src/settings_ui.rs
 @@ -1,8 +1,6 @@
