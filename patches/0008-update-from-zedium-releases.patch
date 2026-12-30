@@ -30,7 +30,7 @@ index eeeb37f8dbda1d80391f584dbc579fabd9f8802f..7e98a0f6fb5e19efd582645c42a9f035
  tempfile.workspace = true
  util.workspace = true
 diff --git a/crates/auto_update/src/auto_update.rs b/crates/auto_update/src/auto_update.rs
-index c196876d34d09a18d781f7e688fc27f0d83bd6b1..70b490bdd54fd7605d47dc218c94bfbc8874521d 100644
+index 3f0b324c4d7ecfe03f027020eade169f0a64c741..6a802888d62aac9f1c904279c333ac9685a2b5c2 100644
 --- a/crates/auto_update/src/auto_update.rs
 +++ b/crates/auto_update/src/auto_update.rs
 @@ -6,12 +6,14 @@ use gpui::{

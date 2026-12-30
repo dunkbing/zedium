@@ -5,7 +5,6 @@ Subject: [PATCH] drop mcp servers and ai leftovers
 
 ---
  crates/client/src/client.rs                   |  79 +-------
- .../cloud_api_client/src/cloud_api_client.rs  |  69 -------
  crates/cloud_api_types/src/cloud_api_types.rs | 130 -------------
  .../src/wasm_host/wit/since_v0_8_0.rs         |  42 +---
  .../src/components/extension_card.rs          |  62 +-----
@@ -15,7 +14,7 @@ Subject: [PATCH] drop mcp servers and ai leftovers
  crates/remote_server/src/headless_project.rs  |  36 +---
  crates/ui/src/components.rs                   |   2 -
  crates/workspace/src/notifications.rs         |   2 -
- 11 files changed, 14 insertions(+), 687 deletions(-)
+ 10 files changed, 14 insertions(+), 618 deletions(-)
 
 diff --git a/crates/client/src/client.rs b/crates/client/src/client.rs
 index e232d5025210cacc2b9963d7001f2bf9760d69df..1b9d9277a2f4fd82c34ddba9a055c4cbc8e89c99 100644
@@ -129,104 +128,6 @@ index e232d5025210cacc2b9963d7001f2bf9760d69df..1b9d9277a2f4fd82c34ddba9a055c4cb
      pub async fn sign_out(self: &Arc<Self>, cx: &AsyncApp) {
          self.state.write().credentials = None;
          self.cloud_client.clear_credentials();
-diff --git a/crates/cloud_api_client/src/cloud_api_client.rs b/crates/cloud_api_client/src/cloud_api_client.rs
-index b98b6c60c8fd0539ea7299ecb43a39d909713a53..a62c27f8c64aeb46712008b6a4d77207ced4b1ba 100644
---- a/crates/cloud_api_client/src/cloud_api_client.rs
-+++ b/crates/cloud_api_client/src/cloud_api_client.rs
-@@ -1,4 +1,3 @@
--mod llm_token;
- mod websocket;
- 
- use std::sync::Arc;
-@@ -14,8 +13,6 @@ use parking_lot::RwLock;
- use serde::de::DeserializeOwned;
- use thiserror::Error;
- 
--pub use llm_token::LlmApiToken;
--
- struct Credentials {
-     user_id: u32,
-     access_token: String,
-@@ -125,30 +122,6 @@ impl CloudApiClient {
-             .await
-     }
- 
--    async fn create_llm_token(
--        &self,
--        system_id: Option<String>,
--        organization_id: OrganizationId,
--    ) -> Result<CreateLlmTokenResponse, ClientApiError> {
--        let request_builder = Request::builder()
--            .method(Method::POST)
--            .uri(
--                self.http_client
--                    .build_zed_cloud_url("/client/llm_tokens")
--                    .map_err(ClientApiError::RequestBuildFailed)?
--                    .as_ref(),
--            )
--            .when_some(system_id, |builder, system_id| {
--                builder.header(ZED_SYSTEM_ID_HEADER_NAME, system_id)
--            });
--
--        self.send_authenticated_json_request(
--            request_builder,
--            Json(CreateLlmTokenBody { organization_id }),
--        )
--        .await
--    }
--
-     pub async fn update_system_settings(
-         &self,
-         system_id: String,
-@@ -268,48 +241,6 @@ impl CloudApiClient {
-             }
-         }
-     }
--
--    pub async fn submit_agent_feedback(&self, body: SubmitAgentThreadFeedbackBody) -> Result<()> {
--        let request = Request::builder().method(Method::POST).uri(
--            self.http_client
--                .build_zed_cloud_url("/client/feedback/agent_thread")?
--                .as_ref(),
--        );
--
--        self.send_authenticated_request(request, AsyncBody::from(serde_json::to_string(&body)?))
--            .await?;
--        Ok(())
--    }
--
--    pub async fn submit_agent_feedback_comments(
--        &self,
--        body: SubmitAgentThreadFeedbackCommentsBody,
--    ) -> Result<()> {
--        let request = Request::builder().method(Method::POST).uri(
--            self.http_client
--                .build_zed_cloud_url("/client/feedback/agent_thread_comments")?
--                .as_ref(),
--        );
--
--        self.send_authenticated_request(request, AsyncBody::from(serde_json::to_string(&body)?))
--            .await?;
--        Ok(())
--    }
--
--    pub async fn submit_edit_prediction_feedback(
--        &self,
--        body: SubmitEditPredictionFeedbackBody,
--    ) -> Result<()> {
--        let request = Request::builder().method(Method::POST).uri(
--            self.http_client
--                .build_zed_cloud_url("/client/feedback/edit_prediction")?
--                .as_ref(),
--        );
--
--        self.send_authenticated_request(request, AsyncBody::from(serde_json::to_string(&body)?))
--            .await?;
--        Ok(())
--    }
- }
- 
- fn build_request(
 diff --git a/crates/cloud_api_types/src/cloud_api_types.rs b/crates/cloud_api_types/src/cloud_api_types.rs
 index 8c00b45abd2e96c48982afc879630e556e6d010d..88599495b0184a47b55927d35d299baf014df0df 100644
 --- a/crates/cloud_api_types/src/cloud_api_types.rs

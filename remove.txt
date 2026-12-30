@@ -92,6 +92,16 @@ crates/edit_prediction_metrics
 crates/edit_prediction_ui
 crates/zed/src/zed/edit_prediction_registry.rs
 
+# sign-in
+crates/client/src/proxy.rs
+crates/client/src/test.rs
+crates/client/src/zed_urls.rs
+crates/cloud_api_client
+crates/credentials_provider
+crates/proxy_handshake
+crates/rpc/src/auth.rs
+crates/zed_credentials_provider
+
 # not needed in an editor
 crates/journal
 crates/onboarding

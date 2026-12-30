@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "binh.buidang" <dangbinh4869@gmail.com>
+Date: Wed, 30 Dec 2026 16:39:53 +0000
+Subject: [PATCH] drop the merch and status page commands
+
+---
+ crates/zed/src/zed.rs         | 8 ++------
+ crates/zed_actions/src/lib.rs | 4 ----
+ 2 files changed, 2 insertions(+), 10 deletions(-)
+
+diff --git a/crates/zed/src/zed.rs b/crates/zed/src/zed.rs
+index c3a7331e005d24416bef11cde11ef0534be83c8f..c05d0dfa00127fa277157510678e9ea6a08f96ca 100644
+--- a/crates/zed/src/zed.rs
++++ b/crates/zed/src/zed.rs
+@@ -100,13 +100,11 @@ use workspace::{
+     welcome::{ShowWelcome, WelcomePage},
+ };
+ use zed_actions::{
+-    About, GetMerch, OpenBrowser, OpenDocs, OpenProjectTasks,
+-    OpenServerSettings, OpenSettingsFile, OpenStatusPage, OpenZedUrl, Quit,
++    About, OpenBrowser, OpenDocs, OpenProjectTasks,
++    OpenServerSettings, OpenSettingsFile, OpenZedUrl, Quit,
+ };
+ 
+ const DOCS_URL: &str = "https://zed.dev/docs/";
+-const STATUS_URL: &str = "https://status.zed.dev";
+-const MERCH_URL: &str = "https://merch.zed.dev/";
+ 
+ actions!(
+     zed,
+@@ -723,8 +721,6 @@ fn register_actions(
+ ) {
+     workspace
+         .register_action(|_, _: &OpenDocs, _, cx| cx.open_url(DOCS_URL))
+-        .register_action(|_, _: &OpenStatusPage, _, cx| cx.open_url(STATUS_URL))
+-        .register_action(|_, _: &GetMerch, _, cx| cx.open_url(MERCH_URL))
+         .register_action(
+             |workspace: &mut Workspace,
+              _: &DumpAccessibilityTree,
+diff --git a/crates/zed_actions/src/lib.rs b/crates/zed_actions/src/lib.rs
+index 2d971f4f74c5f477aec1db966bf3234cb6f1727b..48d3bbffceeb06f2704baae14c30a9e1913ea191 100644
+--- a/crates/zed_actions/src/lib.rs
++++ b/crates/zed_actions/src/lib.rs
+@@ -71,10 +71,6 @@ actions!(
+         OpenDocs,
+         /// Views open source licenses.
+         OpenLicenses,
+-        /// Opens the Zed status page.
+-        OpenStatusPage,
+-        /// Opens the Zed merch store.
+-        GetMerch,
+         /// Opens the telemetry log.
+         OpenTelemetryLog,
+         /// Opens the performance profiler.

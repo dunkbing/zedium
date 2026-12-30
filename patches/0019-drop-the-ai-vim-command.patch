@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "binh.buidang" <dangbinh4869@gmail.com>
+Date: Wed, 30 Dec 2026 16:39:53 +0000
+Subject: [PATCH] drop the ai vim command
+
+---
+ crates/vim/src/command.rs | 1 -
+ 1 file changed, 1 deletion(-)
+
+diff --git a/crates/vim/src/command.rs b/crates/vim/src/command.rs
+index 4a05963e992f884667a8616933cdf3c3d3a30e12..580a7c29a0507332ab8734c1aa3d0598fd22a745 100644
+--- a/crates/vim/src/command.rs
++++ b/crates/vim/src/command.rs
+@@ -1760,7 +1760,6 @@ fn generate_commands(_: &App) -> Vec<VimCommand> {
+         VimCommand::str(("te", "rm"), "terminal_panel::Toggle"),
+         VimCommand::str(("T", "erm"), "terminal_panel::Toggle"),
+         VimCommand::str(("C", "ollab"), "collab_panel::ToggleFocus"),
+-        VimCommand::str(("A", "I"), "agent::ToggleFocus"),
+         VimCommand::str(("G", "it"), "git_panel::ToggleFocus"),
+         VimCommand::str(("D", "ebug"), "debug_panel::ToggleFocus"),
+         VimCommand::new(("noh", "lsearch"), search::buffer_search::Dismiss),

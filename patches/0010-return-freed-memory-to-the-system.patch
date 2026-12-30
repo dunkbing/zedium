@@ -9,10 +9,10 @@ Subject: [PATCH] return freed memory to the system
  2 files changed, 34 insertions(+)
 
 diff --git a/crates/zed/Cargo.toml b/crates/zed/Cargo.toml
-index edbe413ff70b02c95442e267d2ac00f9cf459a3c..25e1810c7f10a10d942e43c077be9821ad55c7b6 100644
+index 0e6361f30cf19c79fb4b8c78e770681a36fea5c6..af46bebc47ded46fc16aeeb15493ddf62782f9fe 100644
 --- a/crates/zed/Cargo.toml
 +++ b/crates/zed/Cargo.toml
-@@ -177,6 +177,7 @@ windows = { workspace = true, features = ["Win32_System_Console", "Win32_System_
+@@ -176,6 +176,7 @@ windows = { workspace = true, features = ["Win32_System_Console", "Win32_System_
  windows_resources.workspace = true
  
  [target.'cfg(target_os = "linux")'.dependencies]

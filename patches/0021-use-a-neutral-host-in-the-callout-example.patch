@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "binh.buidang" <dangbinh4869@gmail.com>
+Date: Wed, 30 Dec 2026 16:39:53 +0000
+Subject: [PATCH] use a neutral host in the callout example
+
+---
+ crates/ui/src/components/callout.rs | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/crates/ui/src/components/callout.rs b/crates/ui/src/components/callout.rs
+index f2db6223b417a0b27de4aea96e155abdc273b276..f9cf439918d623937e6307e5fb2f503822bc8a51 100644
+--- a/crates/ui/src/components/callout.rs
++++ b/crates/ui/src/components/callout.rs
+@@ -310,7 +310,7 @@ impl Component for Callout {
+                                 "- Request ID: abc123def456",
+                                 "- Timestamp: 2024-01-15T10:30:00Z",
+                                 "- Region: us-central1",
+-                                "- Service: generativelanguage.googleapis.com",
++                                "- Service: api.example.com",
+                                 "- Error Code: RESOURCE_EXHAUSTED",
+                                 "- Retry After: 26s",
+                                 "This error occurs when you have exceeded your API quota.",
