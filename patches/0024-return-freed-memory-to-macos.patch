@@ -1,0 +1,115 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "binh.buidang" <dangbinh4869@gmail.com>
+Date: Thu, 31 Dec 2026 14:18:05 +0700
+Subject: [PATCH] return freed memory to macos
+
+---
+ crates/zed/Cargo.toml  |  3 +++
+ crates/zed/src/main.rs | 55 ++++++++++++++++++++++++++++++++++++------
+ 2 files changed, 50 insertions(+), 8 deletions(-)
+
+diff --git a/crates/zed/Cargo.toml b/crates/zed/Cargo.toml
+index af46bebc47ded46fc16aeeb15493ddf62782f9fe..6252ccfa1c12fddce0e59e16717c7048bac82ee5 100644
+--- a/crates/zed/Cargo.toml
++++ b/crates/zed/Cargo.toml
+@@ -166,7 +166,10 @@ zlog_settings.workspace = true
+ ztracing.workspace = true
+ 
+ [target.'cfg(target_os = "macos")'.dependencies]
++libmimalloc-sys = { version = "0.1", features = ["extended"] }
++mimalloc = "0.1"
+ nix = { workspace = true, features = ["user"] }
++tree-sitter.workspace = true
+ 
+ [target.'cfg(target_os = "windows")'.dependencies]
+ etw_tracing.workspace = true
+diff --git a/crates/zed/src/main.rs b/crates/zed/src/main.rs
+index f0722b09bcad32623e232050963012cbd50284d2..efa6421d1089b9c650dde7618bcc07eda13dcd3a 100644
+--- a/crates/zed/src/main.rs
++++ b/crates/zed/src/main.rs
+@@ -66,23 +66,60 @@ use util::{
+ use uuid::Uuid;
+ use workspace::{
+     AppState, MultiWorkspace, PathList, SerializedWorkspaceLocation, SessionWorkspace, Toast,
+-    WorkspaceSettings, WorkspaceStore,
+-    notifications::NotificationId,
+-    restore_multiworkspace,
++    WorkspaceSettings, WorkspaceStore, notifications::NotificationId, restore_multiworkspace,
+ };
+ use zed::{
+     OpenListener, OpenRequest, RawOpenRequest, app_menus, build_window_options,
+-    derive_paths_with_position, handle_cli_connection,
+-    handle_cli_request, handle_keymap_file_changes, initialize_workspace,
+-    open_paths_with_positions,
++    derive_paths_with_position, handle_cli_connection, handle_cli_request,
++    handle_keymap_file_changes, initialize_workspace, open_paths_with_positions,
+ };
+ 
+ use crate::zed::{OpenRequestKind, eager_load_active_theme_and_icon_theme};
+ 
+-#[cfg(feature = "mimalloc")]
++#[cfg(any(feature = "mimalloc", target_os = "macos"))]
+ #[global_allocator]
+ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+ 
++/// The macOS allocator keeps most freed memory. Syntax trees are the bulk of it, and
++/// tree-sitter does not use the Rust allocator.
++#[cfg(target_os = "macos")]
++fn return_freed_memory() {
++    use std::ffi::c_void;
++
++    // tree-sitter does not check for null
++    fn check(ptr: *mut c_void, size: usize) -> *mut c_void {
++        if ptr.is_null() && size != 0 {
++            std::process::abort();
++        }
++        ptr
++    }
++    unsafe extern "C" fn malloc(size: usize) -> *mut c_void {
++        check(unsafe { libmimalloc_sys::mi_malloc(size) }, size)
++    }
++    unsafe extern "C" fn calloc(count: usize, size: usize) -> *mut c_void {
++        check(
++            unsafe { libmimalloc_sys::mi_calloc(count, size) },
++            count.saturating_mul(size),
++        )
++    }
++    unsafe extern "C" fn realloc(ptr: *mut c_void, size: usize) -> *mut c_void {
++        check(unsafe { libmimalloc_sys::mi_realloc(ptr, size) }, size)
++    }
++
++    // mi_option_purge_delay in mimalloc.h, which the bindings leave out
++    const PURGE_DELAY: libmimalloc_sys::mi_option_t = 15;
++    // SAFETY: called first in main, before any tree-sitter object exists.
++    unsafe {
++        libmimalloc_sys::mi_option_set(PURGE_DELAY, 0);
++        tree_sitter::set_allocator(Some(tree_sitter::Allocator {
++            malloc,
++            calloc,
++            realloc,
++            free: libmimalloc_sys::mi_free,
++        }));
++    }
++}
++
+ fn build_application() -> Application {
+     let platform = gpui_platform::current_platform(false);
+     if std::env::var("ZED_EXPERIMENTAL_A11Y").as_deref() == Ok("1") {
+@@ -212,6 +249,9 @@ fn log_panics() {
+ }
+ 
+ fn main() {
++    #[cfg(target_os = "macos")]
++    return_freed_memory();
++
+     #[cfg(unix)]
+     util::prevent_root_execution();
+ 
+@@ -778,7 +818,6 @@ fn main() {
+ 
+         let app_state = app_state.clone();
+ 
+-
+         cx.spawn(async move |cx| {
+             let _first_window_subscription = _first_window_subscription;
+             let first_window_placed = first_window_rx.shared();
