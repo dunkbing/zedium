@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "binh.buidang" <dangbinh4869@gmail.com>
+Date: Thu, 31 Dec 2026 15:18:02 +0700
+Subject: [PATCH] use less memory for extension languages
+
+---
+ crates/language/src/language.rs | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/crates/language/src/language.rs b/crates/language/src/language.rs
+index 59dc98595b8569c6aba3311e901bbeb23c7c8c0c..4ed8e603ad790ae43f6ec7c417a5ae2b37cff1f1 100644
+--- a/crates/language/src/language.rs
++++ b/crates/language/src/language.rs
+@@ -170,7 +170,12 @@ where
+ }
+ 
+ static WASM_ENGINE: LazyLock<wasmtime::Engine> = LazyLock::new(|| {
+-    wasmtime::Engine::new(&wasmtime::Config::new()).expect("Failed to create Wasmtime engine")
++    let mut config = wasmtime::Config::new();
++    // Both only cost memory here: the map is for backtraces, and each compiler thread
++    // leaves its own freed memory behind.
++    config.generate_address_map(false);
++    config.parallel_compilation(false);
++    wasmtime::Engine::new(&config).expect("Failed to create Wasmtime engine")
+ });
+ 
+ /// A shared grammar for plain text, exposed for reuse by downstream crates.
