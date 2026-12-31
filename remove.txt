@@ -110,6 +110,15 @@ crates/zed/src/zed/quick_action_bar/repl_menu.rs
 
 # zed developer tools
 crates/benchmarks
+crates/docs_preprocessor
+crates/editor_benchmarks
+crates/extension_cli
+crates/fs_benchmarks
+crates/html_to_markdown
+crates/project_benchmarks
+crates/schema_generator
+crates/theme_importer
+crates/worktree_benchmarks
 crates/component_preview
 crates/input_latency_ui
 crates/miniprofiler_ui
@@ -133,3 +142,46 @@ crates/settings_ui/src/pages/tool_permissions_setup.rs
 
 # only call and agent sounds
 assets/sounds
+
+# icons and images of removed features
+assets/icons/ai_anthropic.svg
+assets/icons/ai_anthropic_compat.svg
+assets/icons/ai_bedrock.svg
+assets/icons/ai_claude.svg
+assets/icons/ai_deep_seek.svg
+assets/icons/ai_edit.svg
+assets/icons/ai_gemini.svg
+assets/icons/ai_google.svg
+assets/icons/ai_llama_cpp.svg
+assets/icons/ai_lm_studio.svg
+assets/icons/ai_mistral.svg
+assets/icons/ai_ollama.svg
+assets/icons/ai_open_ai.svg
+assets/icons/ai_open_ai_compat.svg
+assets/icons/ai_open_ai_gpt_sub.svg
+assets/icons/ai_open_code.svg
+assets/icons/ai_open_router.svg
+assets/icons/ai_vercel.svg
+assets/icons/ai_x_ai.svg
+assets/icons/audio_on.svg
+assets/icons/copilot.svg
+assets/icons/copilot_disabled.svg
+assets/icons/copilot_error.svg
+assets/icons/copilot_init.svg
+assets/icons/inception.svg
+assets/icons/mic.svg
+assets/icons/zed_agent.svg
+assets/icons/zed_agent_two.svg
+assets/icons/zed_assistant.svg
+assets/icons/zed_src_custom.svg
+assets/icons/zed_src_extension.svg
+assets/images/business_stamp.svg
+assets/images/delta_announcement_diagram.svg
+assets/images/delta_announcement_grid.svg
+assets/images/delta_mark.svg
+assets/images/grid.svg
+assets/images/pro_trial_stamp.svg
+assets/images/pro_user_stamp.svg
+assets/images/student_stamp.svg
+assets/images/vip_stamp.svg
+assets/images/zed_x_copilot.svg

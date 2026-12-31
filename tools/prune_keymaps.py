@@ -11,7 +11,7 @@ NAMESPACES = """
 acp agent agents_sidebar assistant channel_modal collab collab_panel edit_prediction feedback
 journal notebook onboarding repl skill_creator zeta
 """.split()
-ACTION = rf'"(?:(?:{"|".join(NAMESPACES)})::\w+|dev::(?:EditPredictionContext\w+|ToggleFpsOverlay|ResetFrameOverlayStats))"'
+ACTION = rf'"(?:(?:{"|".join(NAMESPACES)})::\w+|editor::\w*EditPrediction|dev::(?:EditPredictionContext\w+|ToggleFpsOverlay|ResetFrameOverlayStats))"'
 BINDING = re.compile(rf'^\s*"(?:[^"\\]|\\.)+":\s*(?:{ACTION}|\[\s*{ACTION}[^\n]*\]),?[^\n]*\n', re.M)
 # a block left with nothing but comments in its bindings
 EMPTY = re.compile(r'^  \{\n(?:    (?!"bindings")[^\n]*\n)*    "bindings": \{\n(?:\s*//[^\n]*\n)*    \},?\n  \},?\n', re.M)

@@ -1,0 +1,715 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "binh.buidang" <dangbinh4869@gmail.com>
+Date: Thu, 31 Dec 2026 14:09:39 +0700
+Subject: [PATCH] drop leftover ai commands, icons and settings
+
+---
+ assets/settings/default.json          | 46 ---------------------------
+ crates/editor/src/actions.rs          |  4 ---
+ crates/editor/src/edit_prediction.rs  | 14 --------
+ crates/editor/src/editor.rs           |  4 ---
+ crates/editor/src/editor_settings.rs  | 18 -----------
+ crates/editor/src/element.rs          | 19 +++++------
+ crates/git_ui/src/branch_diff.rs      | 42 +++---------------------
+ crates/git_ui/src/diff_multibuffer.rs | 20 +-----------
+ crates/git_ui/src/project_diff.rs     | 36 +--------------------
+ crates/icons/src/icons.rs             | 31 ------------------
+ crates/settings/src/settings.rs       | 17 ----------
+ crates/ui/src/components/image.rs     | 15 ---------
+ crates/workspace/src/workspace.rs     | 25 +++------------
+ crates/zed_actions/src/lib.rs         |  2 --
+ 14 files changed, 18 insertions(+), 275 deletions(-)
+
+diff --git a/assets/settings/default.json b/assets/settings/default.json
+index 7908d66eaa05faef99057d78097bf1634d7b0617..f8900a0279759270f4bb0b0fca1f3993c377f64a 100644
+--- a/assets/settings/default.json
++++ b/assets/settings/default.json
+@@ -641,16 +641,6 @@
+     // The layout of window control buttons in the title bar (Linux only).
+     "button_layout": "platform_default",
+   },
+-  "audio": {
+-    // Select specific output audio device.
+-    // `null` means use system default.
+-    // Any unrecognized output device will fall back to system default.
+-    "experimental.output_audio_device": null,
+-    // Select specific input audio device.
+-    // `null` means use system default.
+-    // Any unrecognized input device will fall back to system default.
+-    "experimental.input_audio_device": null,
+-  },
+   // Scrollbar related settings
+   "scrollbar": {
+     // When to show the scrollbar in the editor.
+@@ -1782,16 +1772,6 @@
+     //   - "no": never allow data collection.
+     "allow_data_collection": "default",
+   },
+-  // Settings specific to journaling
+-  "journal": {
+-    // The path of the directory where journal entries are stored
+-    "path": "~",
+-    // What format to display the hours in
+-    // May take 2 values:
+-    // 1. hour12
+-    // 2. hour24
+-    "hour_format": "hour12",
+-  },
+   // Status bar-related settings.
+   "status_bar": {
+     // Whether to show the status bar.
+@@ -2442,10 +2422,6 @@
+       "language_servers": ["zls", "..."],
+     },
+   },
+-  // Settings shared by Copilot Chat and edit predictions.
+-  "copilot": {
+-    "enterprise_uri": null,
+-  },
+   "session": {
+     // Whether or not to restore unsaved buffers on restart.
+     //
+@@ -2556,28 +2532,6 @@
+     // Default rules are viewable via the "zed: show default semantic token rules" action.
+     "semantic_token_rules": [],
+   },
+-  // Jupyter settings
+-  "jupyter": {
+-    "enabled": true,
+-    "kernel_selections": {},
+-    // Specify the language name as the key and the kernel name as the value.
+-    // "kernel_selections": {
+-    //    "python": "conda-base"
+-    //    "typescript": "deno"
+-    // }
+-  },
+-  // REPL settings.
+-  "repl": {
+-    // Maximum number of columns to keep in REPL's scrollback buffer.
+-    // Clamped with [20, 512] range.
+-    "max_columns": 128,
+-    // Maximum number of lines to keep in REPL's scrollback buffer.
+-    // Clamped with [4, 256] range.
+-    "max_lines": 32,
+-    // Maximum number of lines of output to display before scrolling.
+-    // Set to 0 to disable output height limits.
+-    "output_max_height_lines": 0,
+-  },
+   // Vim settings
+   "vim": {
+     "default_mode": "normal",
+diff --git a/crates/editor/src/actions.rs b/crates/editor/src/actions.rs
+index 895ee96b464a05cdee61652d92307d2db9d35c5f..91a1713c4b63a3772fad71b5e90193db6b028882 100644
+--- a/crates/editor/src/actions.rs
++++ b/crates/editor/src/actions.rs
+@@ -917,8 +917,6 @@ actions!(
+         ToggleInlineValues,
+         /// Toggles inline diagnostics display.
+         ToggleInlineDiagnostics,
+-        /// Toggles edit prediction feature.
+-        ToggleEditPrediction,
+         /// Toggles line numbers display.
+         ToggleLineNumbers,
+         /// Toggles the minimap display.
+@@ -936,8 +934,6 @@ actions!(
+         SubmitDiffReviewComment,
+         /// Toggles the expanded state of the comments section in the overlay.
+         ToggleReviewCommentsExpanded,
+-        /// Sends all stored review comments to the Agent panel.
+-        SendReviewToAgent,
+         /// Toggles the selection menu.
+         ToggleSelectionMenu,
+         /// Toggles soft wrap mode.
+diff --git a/crates/editor/src/edit_prediction.rs b/crates/editor/src/edit_prediction.rs
+index c30facdfe226c89bceaf222a47f1b77373b330a0..e8ba8c414f57371d25e8c0aefabbedc1e7d85b47 100644
+--- a/crates/editor/src/edit_prediction.rs
++++ b/crates/editor/src/edit_prediction.rs
+@@ -192,20 +192,6 @@ impl Editor {
+         }
+     }
+ 
+-    pub fn toggle_edit_predictions(
+-        &mut self,
+-        _: &ToggleEditPrediction,
+-        window: &mut Window,
+-        cx: &mut Context<Self>,
+-    ) {
+-        if self.show_edit_predictions_override.is_some() {
+-            self.set_show_edit_predictions(None, window, cx);
+-        } else {
+-            let show_edit_predictions = !self.edit_predictions_enabled();
+-            self.set_show_edit_predictions(Some(show_edit_predictions), window, cx);
+-        }
+-    }
+-
+     pub fn set_show_edit_predictions(
+         &mut self,
+         show_edit_predictions: Option<bool>,
+diff --git a/crates/editor/src/editor.rs b/crates/editor/src/editor.rs
+index 62ceb573faba7289be4af30aeb9f08521adff19b..33233e03fd26c05e9153eed884d4c0fc4512f969 100644
+--- a/crates/editor/src/editor.rs
++++ b/crates/editor/src/editor.rs
+@@ -2785,10 +2785,6 @@ impl Editor {
+             EditorMode::Full { .. } => "full",
+         };
+ 
+-        if EditorSettings::jupyter_enabled(cx) {
+-            key_context.add("jupyter");
+-        }
+-
+         key_context.set("mode", mode);
+         if self.pending_rename.is_some() {
+             key_context.add("renaming");
+diff --git a/crates/editor/src/editor_settings.rs b/crates/editor/src/editor_settings.rs
+index b18632968b4043a3fa2e7fcd57b7459a65da8e55..2257f78bfe90c282bf360e718ace51d0e28d1b86 100644
+--- a/crates/editor/src/editor_settings.rs
++++ b/crates/editor/src/editor_settings.rs
+@@ -57,7 +57,6 @@ pub struct EditorSettings {
+     pub go_to_definition_fallback: GoToDefinitionFallback,
+     pub go_to_definition_scroll_strategy: GoToDefinitionScrollStrategy,
+     pub lsp_results_location: OpenResultsIn,
+-    pub jupyter: Jupyter,
+     pub snippet_sort_order: SnippetSortOrder,
+     pub diagnostics_max_severity: Option<DiagnosticSeverity>,
+     pub inline_code_actions: bool,
+@@ -99,14 +98,6 @@ pub struct FileDiffSettings {
+     /// Default: true
+     pub show_full_file: bool,
+ }
+-#[derive(Debug, Clone)]
+-pub struct Jupyter {
+-    /// Whether the Jupyter feature is enabled.
+-    ///
+-    /// Default: true
+-    pub enabled: bool,
+-}
+-
+ #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+ pub struct StickyScroll {
+     pub enabled: bool,
+@@ -219,12 +210,6 @@ pub struct SearchSettings {
+     pub search_on_type: bool,
+ }
+ 
+-impl EditorSettings {
+-    pub fn jupyter_enabled(cx: &App) -> bool {
+-        EditorSettings::get_global(cx).jupyter.enabled
+-    }
+-}
+-
+ impl Settings for EditorSettings {
+     fn from_settings(content: &settings::SettingsContent) -> Self {
+         let editor = content.editor.clone();
+@@ -332,9 +317,6 @@ impl Settings for EditorSettings {
+             go_to_definition_fallback: editor.go_to_definition_fallback.unwrap(),
+             go_to_definition_scroll_strategy: editor.go_to_definition_scroll_strategy.unwrap(),
+             lsp_results_location: editor.lsp_results_location.unwrap(),
+-            jupyter: Jupyter {
+-                enabled: editor.jupyter.unwrap().enabled.unwrap(),
+-            },
+             snippet_sort_order: editor.snippet_sort_order.unwrap(),
+             diagnostics_max_severity: editor.diagnostics_max_severity.map(Into::into),
+             inline_code_actions: editor.inline_code_actions.unwrap(),
+diff --git a/crates/editor/src/element.rs b/crates/editor/src/element.rs
+index 39b1c99528beffcae93e62b356db924745a01a8f..4952fbee9fc41ea9b796b625ae4e2f40205d22f7 100644
+--- a/crates/editor/src/element.rs
++++ b/crates/editor/src/element.rs
+@@ -610,7 +610,6 @@ impl EditorElement {
+         register_action(editor, window, Editor::toggle_relative_line_numbers);
+         register_action(editor, window, Editor::toggle_indent_guides);
+         register_action(editor, window, Editor::toggle_inline_values);
+-        register_action(editor, window, Editor::toggle_edit_predictions);
+         if editor.read(cx).lsp_data_enabled() {
+             register_action(editor, window, Editor::toggle_inlay_hints);
+             if editor.read(cx).can_accept_inlay_hint(cx) {
+@@ -658,12 +657,14 @@ impl EditorElement {
+         register_action(editor, window, Editor::expand_all_diff_hunks);
+         register_action(editor, window, Editor::collapse_all_diff_hunks);
+         register_action(editor, window, Editor::toggle_all_diff_hunks);
+-        register_action(editor, window, Editor::toggle_review_comments_expanded);
+-        register_action(editor, window, Editor::submit_diff_review_comment_action);
+-        register_action(editor, window, Editor::edit_review_comment);
+-        register_action(editor, window, Editor::delete_review_comment);
+-        register_action(editor, window, Editor::confirm_edit_review_comment_action);
+-        register_action(editor, window, Editor::cancel_edit_review_comment_action);
++        if cx.has_flag::<DiffReviewFeatureFlag>() {
++            register_action(editor, window, Editor::toggle_review_comments_expanded);
++            register_action(editor, window, Editor::submit_diff_review_comment_action);
++            register_action(editor, window, Editor::edit_review_comment);
++            register_action(editor, window, Editor::delete_review_comment);
++            register_action(editor, window, Editor::confirm_edit_review_comment_action);
++            register_action(editor, window, Editor::cancel_edit_review_comment_action);
++        }
+         register_action(editor, window, Editor::go_to_previous_change);
+         register_action(editor, window, Editor::go_to_next_change);
+         register_action(editor, window, Editor::go_to_prev_reference);
+@@ -690,7 +691,6 @@ impl EditorElement {
+         register_action(editor, window, Editor::show_signature_help);
+         register_action(editor, window, Editor::signature_help_prev);
+         register_action(editor, window, Editor::signature_help_next);
+-        register_action(editor, window, Editor::show_edit_prediction);
+         register_action(editor, window, Editor::context_menu_first);
+         register_action(editor, window, Editor::context_menu_prev);
+         register_action(editor, window, Editor::context_menu_next);
+@@ -775,9 +775,6 @@ impl EditorElement {
+             register_action(editor, window, Editor::toggle_block_comments);
+             register_action(editor, window, Editor::toggle_markdown_block_quote);
+             register_action(editor, window, Editor::unwrap_syntax_node);
+-            register_action(editor, window, Editor::accept_next_word_edit_prediction);
+-            register_action(editor, window, Editor::accept_next_line_edit_prediction);
+-            register_action(editor, window, Editor::accept_edit_prediction);
+             register_action(editor, window, Editor::restore_file);
+             register_action(editor, window, Editor::git_restore);
+             register_action(editor, window, Editor::restore_and_next);
+diff --git a/crates/git_ui/src/branch_diff.rs b/crates/git_ui/src/branch_diff.rs
+index 867c63e58038134a44524132ac0ae6967ab463e8..169f10d1ca821ca421a2a405d611228e05d1794b 100644
+--- a/crates/git_ui/src/branch_diff.rs
++++ b/crates/git_ui/src/branch_diff.rs
+@@ -2,19 +2,13 @@ use crate::{
+     branch_picker,
+     diff_multibuffer::DiffMultibuffer,
+     git_panel::GitStatusEntry,
+-    project_diff::{
+-        self, CompareWithBranch, DeployBranchDiff, ProjectDiff,
+-        render_send_review_to_agent_button,
+-    },
++    project_diff::{self, CompareWithBranch, DeployBranchDiff, ProjectDiff},
+ };
+ use anyhow::{Context as _, Result, anyhow};
+-use editor::{
+-    Addon, Editor, EditorEvent, HiddenDiffHunkRenderer, SplittableEditor,
+-    actions::SendReviewToAgent,
+-};
++use editor::{Addon, Editor, EditorEvent, HiddenDiffHunkRenderer, SplittableEditor};
+ use git::status::FileStatus;
+ use gpui::{
+-    Action, App, AppContext as _, Entity, EventEmitter, FocusHandle, Focusable, Render,
++    App, AppContext as _, Entity, EventEmitter, FocusHandle, Focusable, Render,
+     SharedString, Subscription, Task, WeakEntity,
+ };
+ use language::{BufferId, Capability};
+@@ -582,9 +576,7 @@ impl Item for BranchDiff {
+ 
+ impl Render for BranchDiff {
+     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+-        div()
+-            .size_full()
+-            .child(self.diff.clone())
++        div().size_full().child(self.diff.clone())
+     }
+ }
+ 
+@@ -661,16 +653,6 @@ impl BranchDiffToolbar {
+     fn branch_diff(&self, _: &App) -> Option<Entity<BranchDiff>> {
+         self.branch_diff.as_ref()?.upgrade()
+     }
+-
+-    fn dispatch_action(&self, action: &dyn Action, window: &mut Window, cx: &mut Context<Self>) {
+-        if let Some(branch_diff) = self.branch_diff(cx) {
+-            branch_diff.focus_handle(cx).focus(window, cx);
+-        }
+-        let action = action.boxed_clone();
+-        cx.defer(move |cx| {
+-            cx.dispatch_action(action.as_ref());
+-        })
+-    }
+ }
+ 
+ impl EventEmitter<ToolbarItemEvent> for BranchDiffToolbar {}
+@@ -706,12 +688,6 @@ impl Render for BranchDiffToolbar {
+         let Some(branch_diff) = self.branch_diff(cx) else {
+             return div();
+         };
+-        let focus_handle = branch_diff.focus_handle(cx);
+-        let review_count = branch_diff
+-            .read(cx)
+-            .diff
+-            .read(cx)
+-            .total_review_comment_count();
+         let (additions, deletions) = branch_diff
+             .read(cx)
+             .diff
+@@ -745,7 +721,6 @@ impl Render for BranchDiffToolbar {
+             .read(cx)
+             .is_empty();
+ 
+-
+         h_flex()
+             .my_neg_1()
+             .py_1()
+@@ -819,15 +794,6 @@ impl Render for BranchDiffToolbar {
+                         Tooltip::text("Select Base Branch"),
+                     ),
+             )
+-            .when(review_count > 0, |this| {
+-                this.child(Divider::vertical()).child(
+-                    render_send_review_to_agent_button(review_count, &focus_handle).on_click(
+-                        cx.listener(|this, _, window, cx| {
+-                            this.dispatch_action(&SendReviewToAgent, window, cx)
+-                        }),
+-                    ),
+-                )
+-            })
+     }
+ }
+ 
+diff --git a/crates/git_ui/src/diff_multibuffer.rs b/crates/git_ui/src/diff_multibuffer.rs
+index c994a15df14971a7e1b56ab5e7d61a418604e6d6..3238048738994870c4e6546ca23786fe606bd257 100644
+--- a/crates/git_ui/src/diff_multibuffer.rs
++++ b/crates/git_ui/src/diff_multibuffer.rs
+@@ -57,7 +57,6 @@ pub struct DiffMultibuffer {
+     workspace: WeakEntity<Workspace>,
+     focus_handle: FocusHandle,
+     pending_scroll: Option<PathKey>,
+-    review_comment_count: usize,
+     empty_label: SharedString,
+     _task: Task<Result<()>>,
+     _subscription: Subscription,
+@@ -97,15 +96,6 @@ impl DiffMultibuffer {
+         });
+         let editor_subscription = cx.subscribe_in(&editor, window, Self::handle_editor_event);
+ 
+-        let primary_editor = editor.read(cx).rhs_editor().clone();
+-        let review_comment_subscription =
+-            cx.subscribe(&primary_editor, |this, _editor, event: &EditorEvent, cx| {
+-                if let EditorEvent::ReviewCommentsChanged { total_count } = event {
+-                    this.review_comment_count = *total_count;
+-                    cx.notify();
+-                }
+-            });
+-
+         let branch_diff_subscription = cx.subscribe_in(
+             &branch_diff,
+             window,
+@@ -169,13 +159,9 @@ impl DiffMultibuffer {
+             multibuffer,
+             buffer_subscriptions: Default::default(),
+             pending_scroll: None,
+-            review_comment_count: 0,
+             empty_label: empty_label.into(),
+             _task: task,
+-            _subscription: Subscription::join(
+-                branch_diff_subscription,
+-                Subscription::join(editor_subscription, review_comment_subscription),
+-            ),
++            _subscription: Subscription::join(branch_diff_subscription, editor_subscription),
+         }
+     }
+ 
+@@ -271,10 +257,6 @@ impl DiffMultibuffer {
+     }
+ 
+     /// Returns the total count of review comments across all hunks/files.
+-    pub(crate) fn total_review_comment_count(&self) -> usize {
+-        self.review_comment_count
+-    }
+-
+     /// Returns a reference to the splittable editor.
+     pub(crate) fn editor(&self) -> &Entity<SplittableEditor> {
+         &self.editor
+diff --git a/crates/git_ui/src/project_diff.rs b/crates/git_ui/src/project_diff.rs
+index a547e82dc276f78b83c20d2b2451499005aa843c..9ae8daf896ffb727fcc3434a5b9f7598c7058197 100644
+--- a/crates/git_ui/src/project_diff.rs
++++ b/crates/git_ui/src/project_diff.rs
+@@ -9,7 +9,7 @@ use anyhow::{Context as _, Result};
+ use buffer_diff::DiffHunkSecondaryStatus;
+ use editor::{
+     DefaultDiffHunkRenderer, Editor, EditorEvent, SplittableEditor,
+-    actions::{GoToHunk, GoToPreviousHunk, SendReviewToAgent},
++    actions::{GoToHunk, GoToPreviousHunk},
+ };
+ use git::{Commit, StageAll, StageAndNext, ToggleStaged, UnstageAll, UnstageAndNext};
+ use gpui::{
+@@ -286,10 +286,6 @@ impl ProjectDiff {
+     }
+ 
+     /// Returns the total count of review comments across all hunks/files.
+-    pub fn total_review_comment_count(&self, cx: &App) -> usize {
+-        self.diff.read(cx).total_review_comment_count()
+-    }
+-
+     /// Returns the splittable editor of the currently-shown diff view.
+     pub fn editor(&self, cx: &App) -> Entity<SplittableEditor> {
+         self.diff.read(cx).editor().clone()
+@@ -775,7 +771,6 @@ impl Render for ProjectDiffToolbar {
+         };
+         let focus_handle = project_diff.focus_handle(cx);
+         let button_states = project_diff.read(cx).button_states(cx);
+-        let review_count = project_diff.read(cx).total_review_comment_count(cx);
+ 
+         let (additions, deletions) = project_diff.read(cx).calculate_changed_lines(cx);
+         let is_multibuffer_empty = project_diff.read(cx).multibuffer(cx).read(cx).is_empty();
+@@ -919,38 +914,9 @@ impl Render for ProjectDiffToolbar {
+                         this.dispatch_action(&Commit, window, cx);
+                     })),
+             )
+-            .when(review_count > 0, |el| {
+-                el.child(Divider::vertical()).child(
+-                    render_send_review_to_agent_button(review_count, &focus_handle).on_click(
+-                        cx.listener(|this, _, window, cx| {
+-                            this.dispatch_action(&SendReviewToAgent, window, cx)
+-                        }),
+-                    ),
+-                )
+-            })
+     }
+ }
+ 
+-pub(crate) fn render_send_review_to_agent_button(
+-    review_count: usize,
+-    focus_handle: &FocusHandle,
+-) -> Button {
+-    Button::new(
+-        "send-review",
+-        format!("Send Review to Agent ({})", review_count),
+-    )
+-    .start_icon(
+-        Icon::new(IconName::ZedAssistant)
+-            .size(IconSize::Small)
+-            .color(Color::Muted),
+-    )
+-    .tooltip(Tooltip::for_action_title_in(
+-        "Send all review comments to the Agent panel",
+-        &SendReviewToAgent,
+-        focus_handle,
+-    ))
+-}
+-
+ #[cfg(test)]
+ mod tests {
+     use buffer_diff::DiffHunkSecondaryStatus;
+diff --git a/crates/icons/src/icons.rs b/crates/icons/src/icons.rs
+index 2f8ab7c19a8186b0fa8b8f3b323383fe8bf1bc6b..2c45e7918139c2092d5c0782dd52afe2c46115d8 100644
+--- a/crates/icons/src/icons.rs
++++ b/crates/icons/src/icons.rs
+@@ -9,25 +9,6 @@ use strum::{EnumIter, EnumString, IntoStaticStr};
+ #[strum(serialize_all = "snake_case")]
+ pub enum IconName {
+     AcpRegistry,
+-    AiAnthropic,
+-    AiAnthropicCompat,
+-    AiBedrock,
+-    AiClaude,
+-    AiDeepSeek,
+-    AiEdit,
+-    AiGemini,
+-    AiGoogle,
+-    AiLlamaCpp,
+-    AiLmStudio,
+-    AiMistral,
+-    AiOllama,
+-    AiOpenAi,
+-    AiOpenAiCompat,
+-    AiOpenAiGptSub,
+-    AiOpenCode,
+-    AiOpenRouter,
+-    AiVercel,
+-    AiXAi,
+     AiZed,
+     Archive,
+     ArrowCircle,
+@@ -41,7 +22,6 @@ pub enum IconName {
+     ArrowUpRight,
+     AtSign,
+     AudioOff,
+-    AudioOn,
+     Backspace,
+     Bell,
+     BellDot,
+@@ -76,10 +56,6 @@ pub enum IconName {
+     Command,
+     Compact,
+     Control,
+-    Copilot,
+-    CopilotDisabled,
+-    CopilotError,
+-    CopilotInit,
+     Copy,
+     CountdownTimer,
+     Crosshair,
+@@ -174,7 +150,6 @@ pub enum IconName {
+     Hash,
+     HistoryRerun,
+     Image,
+-    Inception,
+     Info,
+     Json,
+     Keyboard,
+@@ -193,7 +168,6 @@ pub enum IconName {
+     Maximize,
+     MaximizeAlt,
+     Menu,
+-    Mic,
+     MicMute,
+     Minimize,
+     Notepad,
+@@ -290,16 +264,11 @@ pub enum IconName {
+     WholeWord,
+     XCircle,
+     XCircleFilled,
+-    ZedAgent,
+-    ZedAgentTwo,
+-    ZedAssistant,
+     ZedPredict,
+     ZedPredictDisabled,
+     ZedPredictDown,
+     ZedPredictError,
+     ZedPredictUp,
+-    ZedSrcCustom,
+-    ZedSrcExtension,
+ }
+ 
+ impl IconName {
+diff --git a/crates/settings/src/settings.rs b/crates/settings/src/settings.rs
+index a6e7cf37821029d7913f54b077147e6bd2c6d88e..22a31a11fe49b93f3995e7085868bacd6fcae036 100644
+--- a/crates/settings/src/settings.rs
++++ b/crates/settings/src/settings.rs
+@@ -25,7 +25,6 @@ pub mod private {
+ 
+ use gpui::{App, Global};
+ 
+-use crate as settings;
+ use std::env;
+ use std::{borrow::Cow, fmt, str};
+ use util::asset_str;
+@@ -53,22 +52,6 @@ pub use vscode_import::{VsCodeSettings, VsCodeSettingsSource};
+ 
+ pub use keymap_file::ActionSequence;
+ 
+-#[derive(Clone, Debug, Default, RegisterSetting)]
+-pub struct CopilotSettings {
+-    pub enterprise_uri: Option<String>,
+-}
+-
+-impl Settings for CopilotSettings {
+-    fn from_settings(content: &SettingsContent) -> Self {
+-        Self {
+-            enterprise_uri: content
+-                .copilot
+-                .as_ref()
+-                .and_then(|copilot| copilot.enterprise_uri.clone()),
+-        }
+-    }
+-}
+-
+ #[derive(Clone, Debug, PartialEq)]
+ pub struct ActiveSettingsProfileName(pub String);
+ 
+diff --git a/crates/ui/src/components/image.rs b/crates/ui/src/components/image.rs
+index 684b64549993fc6599fe0ce6b0cfadcf6f7e0959..fd1465f61cd7d16c364c8b6bddc7fd3d689b14bb 100644
+--- a/crates/ui/src/components/image.rs
++++ b/crates/ui/src/components/image.rs
+@@ -14,14 +14,7 @@ use crate::traits::transformable::Transformable;
+ )]
+ #[strum(serialize_all = "snake_case")]
+ pub enum VectorName {
+-    BusinessStamp,
+-    VipStamp,
+-    Grid,
+-    ProTrialStamp,
+-    ProUserStamp,
+-    StudentStamp,
+     ZedLogo,
+-    ZedXCopilot,
+ }
+ 
+ impl VectorName {
+@@ -169,14 +162,6 @@ impl Component for Vector {
+                         ),
+                     ],
+                 ),
+-                example_group_with_title(
+-                    "Different Vectors",
+-                    vec![single_example(
+-                        "Zed X Copilot",
+-                        Vector::square(VectorName::ZedXCopilot, rems_from_px(100_f32))
+-                            .into_any_element(),
+-                    )],
+-                ),
+             ])
+             .into_any_element()
+     }
+diff --git a/crates/workspace/src/workspace.rs b/crates/workspace/src/workspace.rs
+index c7323f861b424976d683c0f787e9feddd01a5be0..e5618638551d0fd4497c5c6a1fd5554f4ec16943 100644
+--- a/crates/workspace/src/workspace.rs
++++ b/crates/workspace/src/workspace.rs
+@@ -73,7 +73,7 @@ pub use item::{
+     ProjectItem, SerializableItem, SerializableItemHandle, WeakItemHandle,
+ };
+ use itertools::Itertools;
+-use language::{Buffer, LanguageRegistry, Rope, language_settings::all_language_settings};
++use language::{Buffer, LanguageRegistry, Rope};
+ use managed_resources::ResourcePermission;
+ use managed_resources::{ManagedResourceStore, ResourcePermissions, StateUpdated};
+ pub use modal_layer::*;
+@@ -114,7 +114,6 @@ use serde::Deserialize;
+ use session::AppSession;
+ use settings::{
+     CenteredPaddingSettings, DefaultOpenBehavior, Settings, SettingsLocation, SettingsStore,
+-    update_settings_file,
+ };
+ 
+ use sqlez::{
+@@ -467,8 +466,6 @@ actions!(
+         ToggleBottomDock,
+         /// Toggles centered layout mode.
+         ToggleCenteredLayout,
+-        /// Toggles edit prediction feature globally for all files.
+-        ToggleEditPrediction,
+         /// Toggles the left dock.
+         ToggleLeftDock,
+         /// Toggles the right dock.
+@@ -8574,7 +8571,6 @@ impl Workspace {
+             .on_action(cx.listener(Self::move_item_to_pane_at_index))
+             .on_action(cx.listener(Self::move_focused_panel_to_next_position))
+             .on_action(cx.listener(Self::reopen_last_picker))
+-            .on_action(cx.listener(Self::toggle_edit_predictions_all_files))
+             .on_action(cx.listener(Self::toggle_theme_mode))
+             .on_action(cx.listener(|workspace, _: &Unfollow, window, cx| {
+                 let pane = workspace.active_pane().clone();
+@@ -9518,19 +9514,6 @@ impl Workspace {
+         });
+     }
+ 
+-    fn toggle_edit_predictions_all_files(
+-        &mut self,
+-        _: &ToggleEditPrediction,
+-        _window: &mut Window,
+-        cx: &mut Context<Self>,
+-    ) {
+-        let fs = self.project().read(cx).fs().clone();
+-        let show_edit_predictions = all_language_settings(None, cx).show_edit_predictions(None, cx);
+-        update_settings_file(fs, cx, move |file, _| {
+-            file.project.all_languages.defaults.show_edit_predictions = Some(!show_edit_predictions)
+-        });
+-    }
+-
+     fn toggle_theme_mode(&mut self, _: &ToggleMode, _window: &mut Window, cx: &mut Context<Self>) {
+         let current_mode = ThemeSettings::get_global(cx).theme.mode();
+         let next_mode = match current_mode {
+@@ -10240,9 +10223,9 @@ impl WorkspaceError for db::FileDbFailure {
+ 
+     fn secondary_message(&self) -> Option<SharedString> {
+         match self {
+-            Self::NewerVersion => {
+-                Some("Update Zedium to restore your workspace; until then, nothing is saved.".into())
+-            }
++            Self::NewerVersion => Some(
++                "Update Zedium to restore your workspace; until then, nothing is saved.".into(),
++            ),
+             Self::Other => None,
+         }
+     }
+diff --git a/crates/zed_actions/src/lib.rs b/crates/zed_actions/src/lib.rs
+index 48d3bbffceeb06f2704baae14c30a9e1913ea191..25aba4a1af02cd1b89fafbf884af7945d388bc53 100644
+--- a/crates/zed_actions/src/lib.rs
++++ b/crates/zed_actions/src/lib.rs
+@@ -71,8 +71,6 @@ actions!(
+         OpenDocs,
+         /// Views open source licenses.
+         OpenLicenses,
+-        /// Opens the telemetry log.
+-        OpenTelemetryLog,
+         /// Opens the performance profiler.
+         OpenPerformanceProfiler,
+         /// Opens the onboarding view.
